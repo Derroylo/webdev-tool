@@ -12,8 +12,17 @@ SCRIPTPATH=$(dirname "$SCRIPT")
 # Directory where webdev is located
 WEBDEVDIR=$SCRIPTPATH
 
+# Helper to run either the single-file binary or the DLL via dotnet
+run_webdev() {
+    if [ -f "$WEBDEVDIR/webdev-tool.dll" ]; then
+        dotnet "$WEBDEVDIR/webdev-tool.dll" "$@"
+    else
+        "$WEBDEVDIR/webdev-tool" "$@"
+    fi
+}
+
 # run the application and pass all arguments to it
-dotnet "$WEBDEVDIR/webdev-tool.dll" "$@"
+run_webdev "$@"
 
 # Check if the update folder exists
 if [ -d "$WEBDEVDIR/update" ]; then
@@ -90,7 +99,7 @@ if [ -f "$WEBDEVDIR/.workspaces_start" ]; then
     rm "$WEBDEVDIR/.workspaces_start"
        
     # Show a summary of the workspaces to help user getting started
-    WEBDEV_DISABLE_HEADER=1 dotnet "$WEBDEVDIR/webdev-tool.dll" "workspaces-start-summary"
+    WEBDEV_DISABLE_HEADER=1 run_webdev "workspaces-start-summary"
 fi
 
 if [ -f "$WEBDEVDIR/.workspaces_tasks" ] && [[ ! "$@" == *"--not-main"* ]]; then   

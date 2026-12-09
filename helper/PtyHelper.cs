@@ -28,7 +28,21 @@ namespace WebDev.Tool.Helper
                 // We pass the command to bash through script
                 // /dev/null = don't log to file, just use PTY for terminal emulation
                 proc.StartInfo.FileName = "/usr/bin/script";
-                proc.StartInfo.Arguments = $"-qec \"/bin/bash {bashArgs} \\\"{escapedCommand}\\\"\" /dev/null";
+                if (OperatingSystem.IsMacOS())
+                {
+                    // BSD script (macOS): script -qe /dev/null <command...>
+                    // No -c flag on macOS; arguments are passed as a list to avoid quoting issues.
+                    proc.StartInfo.ArgumentList.Add("-qe");
+                    proc.StartInfo.ArgumentList.Add("/dev/null");
+                    proc.StartInfo.ArgumentList.Add("/bin/bash");
+                    proc.StartInfo.ArgumentList.Add(bashArgs);
+                    proc.StartInfo.ArgumentList.Add(fullCommand);
+                }
+                else
+                {
+                    // GNU/util-linux script: script -qec "<command>" /dev/null
+                    proc.StartInfo.Arguments = $"-qec \"/bin/bash {bashArgs} \\\"{escapedCommand}\\\"\" /dev/null";
+                }
                 
                 // Set environment variables
                 proc.StartInfo.EnvironmentVariables["WEBDEV_DISABLE_HEADER"] = "true";
