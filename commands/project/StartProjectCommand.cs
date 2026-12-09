@@ -61,11 +61,16 @@ public class StartProjectCommand(
             
             return 1;
         }
+
+        if (!_dockerHelper.ValidateComposeProjectConfig())
+        {
+            return 1;
+        }
         
         _debugOutputHelper.WriteInfoOutput("Checking for running devcontainers", this);
         
         // Check for running devcontainers
-        var runningContainers = _dockerHelper.GetRunningContainers("_devcontainer");
+        var runningContainers = _dockerHelper.GetRunningDevContainers();
         if (runningContainers.Count > 0)
         {
             _debugOutputHelper.WriteWarningOutput("Found running devcontainers: " + string.Join(", ", runningContainers), this);

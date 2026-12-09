@@ -8,6 +8,7 @@ using WebDev.Tool.Classes.Configuration;
 using WebDev.Tool.Helper;
 using WebDev.Tool.Helper.Internal;
 using WebDev.Tool.Helper.Internal.Config.Sections;
+using WebDev.Tool.Helper.Workspaces;
 
 namespace WebDev.Tool.Commands.tasks;
 
@@ -18,6 +19,7 @@ internal class RunTasksCommand(
     TasksConfig _tasksConfig, 
     GeneralConfig _generalConfig, 
     WorkspacesConfig _workspacesConfig,
+    IWorkspaceHelper _workspaceHelper,
     ExecCommand _execCommand
     ) : Command<RunTasksCommand.Settings>
 {
@@ -119,6 +121,12 @@ internal class RunTasksCommand(
         if (_workspacesConfig.Workspaces.Count <= 1) return 1;
 
         if (settings.IsNotMain) return 1;
+
+        // Fail early if any non-main workspace has an invalid config before fan-out
+        if (!_workspaceHelper.ValidateWorkspaceConfigurations())
+        {
+            return 1;
+        }
         
         var commands = new List<string>();
 

@@ -26,9 +26,20 @@ public class DevContainerHelper(ExecCommand _execCommand) : IDevContainerHelper
     
     public string GetDevContainerId()
     {
-        var output = _execCommand.Exec("docker ps --filter \"name=devcontainer-app\" --format \"{{.ID}}\"");
-        
-        return string.IsNullOrEmpty(output) ? null : output.Trim();
+        var workspacePath = Directory.GetCurrentDirectory();
+        var output = _execCommand.Exec($"docker ps --filter \"label=devcontainer.local_folder={workspacePath}\" --format \"{{{{.ID}}}}\"");
+
+        if (string.IsNullOrWhiteSpace(output))
+        {
+            output = _execCommand.Exec("docker ps --filter \"label=devcontainer.local_folder\" --format \"{{.ID}}\"");
+        }
+
+        if (string.IsNullOrWhiteSpace(output))
+        {
+            return null;
+        }
+
+        return output.Split('\n', StringSplitOptions.RemoveEmptyEntries)[0].Trim();
     }
     
     public bool IsDevContainerCliInstalled()

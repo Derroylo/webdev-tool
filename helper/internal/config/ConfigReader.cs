@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using WebDev.Tool.Classes.Configuration;
 using YamlDotNet.Serialization;
@@ -14,6 +15,28 @@ namespace WebDev.Tool.Helper.Internal.Config
                 .Build();
 
             return deserializer.Deserialize<Configuration>(File.ReadAllText(configFile));
+        }
+
+        /// <summary>
+        /// Attempts to parse a config file without mutating the loaded application configuration.
+        /// Returns false when the file cannot be deserialized.
+        /// </summary>
+        public static bool TryValidateConfigFile(string configFile, out Exception error)
+        {
+            error = null;
+
+            try
+            {
+                var config = ReadConfigFile(configFile);
+
+                return config != null;
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+
+                return false;
+            }
         }
     }
 }

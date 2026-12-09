@@ -29,6 +29,11 @@ internal class OnInitWorkspacesCommand(
         {
             return 1;
         }
+
+        if (!_dockerHelper.ValidateComposeProjectConfig())
+        {
+            return 1;
+        }
        
         if (!_traefikHelper.CreateTraefikConfig(settings.Debug))
         {
@@ -47,7 +52,7 @@ internal class OnInitWorkspacesCommand(
         }
 
         // Stop other devcontainers
-        var runningContainers = _dockerHelper.GetRunningContainers("_devcontainer");
+        var runningContainers = _dockerHelper.GetRunningDevContainers();
         if (runningContainers.Count > 0)
         {
             foreach (var container in runningContainers)

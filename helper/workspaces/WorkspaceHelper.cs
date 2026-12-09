@@ -7,6 +7,7 @@ using WebDev.Tool.Helper.apache;
 using WebDev.Tool.Helper.git;
 using WebDev.Tool.Helper.Internal;
 using WebDev.Tool.Helper;
+using WebDev.Tool.Helper.Internal.Config;
 using WebDev.Tool.Helper.Internal.Config.Sections;
 
 namespace WebDev.Tool.Helper.Workspaces;
@@ -42,20 +43,7 @@ public class WorkspaceHelper(
             
             _debugOutputHelper.WriteInfoOutput("Validating workspace: " + workspace.Key, this);
             
-            var workspaceFolder = "";
-
-            if (workspace.Value.Folder != "" && (workspace.Value.Folder.StartsWith("./") || workspace.Value.Folder.StartsWith("../")))
-            {
-                workspaceFolder = workspace.Value.Folder + "/";
-            }
-            else
-            {
-                if (workspace.Value.Folder == "") {
-                    workspace.Value.Folder = workspace.Key;
-                }
-
-                workspaceFolder = _generalConfig.WorkspaceFolder + "/" + workspace.Value.Folder + "/";
-            }
+            var workspaceFolder = ResolveWorkspaceFolder(workspace);
 
             _debugOutputHelper.WriteInfoOutput("Workspace folder: " + workspaceFolder, this);
 
@@ -110,7 +98,78 @@ public class WorkspaceHelper(
             _debugOutputHelper.WriteInfoOutput("Workspace: " + workspace.Key + " is valid", this);
         }
 
+        return ValidateWorkspaceConfigurations();
+    }
+
+    public bool ValidateWorkspaceConfigurations()
+    {
+        if (_workspacesConfig.Workspaces.Count <= 1)
+        {
+            return true;
+        }
+
+        _debugOutputHelper.WriteInfoOutput("Validating workspace configuration files", this);
+
+        foreach (KeyValuePair<string, WorkspaceEntryConfiguration> workspace in _workspacesConfig.Workspaces)
+        {
+            if (workspace.Key == "main")
+            {
+                continue;
+            }
+
+            var workspaceFolder = ResolveWorkspaceFolder(workspace);
+            var configFilePath = Path.Combine(workspaceFolder, ".devcontainer", "webdev.yml");
+
+            if (!File.Exists(configFilePath))
+            {
+                _debugOutputHelper.WriteInfoOutput(
+                    "Workspace: " + workspace.Key + " has no config file at " + configFilePath + " - skipping",
+                    this);
+
+                continue;
+            }
+
+            if (!ConfigReader.TryValidateConfigFile(configFilePath, out var error))
+            {
+                AnsiConsole.MarkupLine(
+                    "[red]Workspace: [bold yellow]{0}[/] has an [red]invalid[/] config file[/]",
+                    workspace.Key);
+                AnsiConsole.MarkupLine(
+                    "Reason: Unable to parse {0}",
+                    Markup.Escape(configFilePath));
+
+                if (error != null)
+                {
+                    AnsiConsole.MarkupLine("[grey]{0}[/]", Markup.Escape(error.Message));
+                    AnsiConsole.MarkupLine(
+                        "[orange3]Append '--debug' to show more details[/]");
+                }
+
+                return false;
+            }
+
+            _debugOutputHelper.WriteInfoOutput(
+                "Workspace config for " + workspace.Key + " is valid: " + configFilePath,
+                this);
+        }
+
         return true;
+    }
+
+    private string ResolveWorkspaceFolder(KeyValuePair<string, WorkspaceEntryConfiguration> workspace)
+    {
+        if (workspace.Value.Folder != "" &&
+            (workspace.Value.Folder.StartsWith("./") || workspace.Value.Folder.StartsWith("../")))
+        {
+            return workspace.Value.Folder + "/";
+        }
+
+        if (workspace.Value.Folder == "")
+        {
+            workspace.Value.Folder = workspace.Key;
+        }
+
+        return _generalConfig.WorkspaceFolder + "/" + workspace.Value.Folder + "/";
     }
     
     public bool PrepareWorkspaces()
