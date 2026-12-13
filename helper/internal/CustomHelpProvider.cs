@@ -12,6 +12,25 @@ namespace WebDev.Tool.Helper.Internal
     {
         public IEnumerable<IRenderable> Write(ICommandModel model, ICommandInfo commandInfo = null)
         {
+            if (commandInfo != null)
+            {
+                if (commandInfo is ICommandContainer container && container.Commands.Any())
+                {
+                    foreach (var renderable in WriteBranchHelp(commandInfo, container))
+                    {
+                        yield return renderable;
+                    }
+                    yield break;
+                }
+
+                var defaultHelpProvider = new HelpProvider(_settings);
+                foreach (var renderable in defaultHelpProvider.Write(model, commandInfo))
+                {
+                    yield return renderable;
+                }
+                yield break;
+            }
+
             var args = Program.ProgramArgs;
             var showAll = args.Contains("--help") || args.Contains("-h");
 
@@ -31,6 +50,98 @@ namespace WebDev.Tool.Helper.Internal
             {
                 yield return renderable;
             }
+        }
+
+        private IEnumerable<IRenderable> WriteBranchHelp(ICommandInfo branchInfo, ICommandContainer container)
+        {
+            var commandPath = GetCommandPath(branchInfo);
+
+            yield return new Markup("\n");
+
+            if (!string.IsNullOrWhiteSpace(branchInfo.Description))
+            {
+                yield return new Markup($"{branchInfo.Description}\n");
+                yield return new Markup("\n");
+            }
+
+            yield return new Markup("USAGE:\n");
+            yield return new Markup($"  {_settings.ApplicationName} {commandPath} [[OPTIONS]] [[COMMAND]]\n");
+            yield return new Markup("\n");
+
+            yield return new Markup("OPTIONS:\n");
+            yield return new Markup("  [bold]-h, --help[/]           Show help information\n");
+            yield return new Markup("  [bold]--debug[/]              Output debug information\n");
+            yield return new Markup("  [bold]--no-header[/]          Disable the program header\n");
+            yield return new Markup("\n");
+
+            var subcommands = container.Commands
+                .Where(cmd => !cmd.IsHidden)
+                .OrderBy(c => c.Name)
+                .ToList();
+
+            var availableSubcommands = subcommands
+                .Where(cmd => IsSubcommandAvailable(branchInfo.Name, cmd))
+                .ToList();
+
+            var notAvailableSubcommands = subcommands
+                .Where(cmd => !IsSubcommandAvailable(branchInfo.Name, cmd))
+                .ToList();
+
+            yield return new Markup("COMMANDS:\n");
+
+            foreach (var subcmd in availableSubcommands)
+            {
+                if (subcmd is ICommandContainer subContainer && subContainer.Commands.Any())
+                {
+                    foreach (var renderable in WriteBranch(subcmd, CommandExtensions.ShowAllSubCommandsDirectly(subcmd.Name), true, true))
+                    {
+                        yield return renderable;
+                    }
+                }
+                else
+                {
+                    yield return new Markup($"  [bold]{subcmd.Name.PadRight(20)}[/] {subcmd.Description ?? "No description available"}\n");
+                }
+            }
+
+            if (notAvailableSubcommands.Count > 0)
+            {
+                yield return new Markup("\n");
+                yield return new Markup($"[orange3]These commands are currently not available because they can only run {(!_environmentHelper.IsRunningInDevContainer() ? "in the devcontainer" : "on the host")}[/]:\n");
+
+                foreach (var subcmd in notAvailableSubcommands)
+                {
+                    yield return new Markup($"  [bold]{subcmd.Name.PadRight(20)}[/] {subcmd.Description ?? "No description available"}\n");
+                }
+            }
+        }
+
+        private bool IsSubcommandAvailable(string parentBranchName, ICommandInfo subcmd)
+        {
+            var scopedName = $"{parentBranchName}:{subcmd.Name}";
+            bool isRunOnlyInDevcontainer = CommandExtensions.IsRunOnlyInDevcontainer(scopedName)
+                || CommandExtensions.IsRunOnlyInDevcontainer(subcmd.Name);
+            bool isRunOnlyOnHost = CommandExtensions.IsRunOnlyOnHost(scopedName)
+                || CommandExtensions.IsRunOnlyOnHost(subcmd.Name);
+
+            return IsAvailableInCurrentEnv(isRunOnlyInDevcontainer, isRunOnlyOnHost);
+        }
+
+        private static string GetCommandPath(ICommandInfo commandInfo)
+        {
+            var parts = new Stack<string>();
+            var current = commandInfo;
+
+            while (current != null)
+            {
+                if (!string.IsNullOrEmpty(current.Name))
+                {
+                    parts.Push(current.Name);
+                }
+                current = current.Parent;
+            }
+
+            return string.Join(" ", parts);
         }
 
         private IEnumerable<IRenderable> WriteGroupedCommands(ICommandModel model, bool showAll)
