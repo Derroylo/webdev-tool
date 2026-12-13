@@ -100,11 +100,13 @@ if [ -f "$WEBDEVDIR/.nodejs" ]; then
 
     rm "$WEBDEVDIR/.nodejs"
 
-    source /usr/local/share/nvm/nvm.sh
-    
-    nvm install $version
-  
-    nvm use $version --save
+    NVM_SH="${NVM_DIR:-/usr/local/share/nvm}/nvm.sh"
+    [ -s "$NVM_SH" ] || NVM_SH="$HOME/.nvm/nvm.sh"
+
+    if [ -s "$NVM_SH" ]; then
+        source "$NVM_SH"
+        nvm use "$version"
+    fi
 fi
 
 # Check if we want to start a devcontainer workspace

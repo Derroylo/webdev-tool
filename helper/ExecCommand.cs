@@ -11,7 +11,13 @@ namespace WebDev.Tool.Helper
     {
         public string Exec(string command, bool isInteractive = false, bool disableJobControl = false, int timeoutInSeconds = 300)
         {
+            return ExecWithExitCode(command, isInteractive, disableJobControl, timeoutInSeconds).Output;
+        }
+
+        public (int ExitCode, string Output) ExecWithExitCode(string command, bool isInteractive = false, bool disableJobControl = false, int timeoutInSeconds = 300)
+        {
             string result = "";
+            int exitCode = 0;
 
             using (System.Diagnostics.Process proc = new())
             {
@@ -39,11 +45,13 @@ namespace WebDev.Tool.Helper
                     throw new Exception("Command '" + command + "' took longer then the timeout of " + timeoutInSeconds + "s. Check the output for clues on what went wrong: " + result);
                 }
 
+                exitCode = proc.ExitCode;
+
                 // Add a little sleep so that we can make sure even on success to catch all output
                 Thread.Sleep(200);
             }
 
-            return result.TrimEnd('\n');
+            return (exitCode, result.TrimEnd('\n'));
         }
 
         public void ExecWithDirectOutput(string command, bool isInteractive = false, bool disableJobControl = false, string workingDirectory = "", bool useStreaming = false)
