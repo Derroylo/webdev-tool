@@ -98,6 +98,12 @@ internal class ShowProjectInfoCommand(IDebugOutputHelper _debugOutputHelper, IDo
                 workspacePanelContent += $"[green]https://" + subDomain + "." + _generalConfig.Proxy.SubDomain + "." + _generalConfig.Proxy.Domain + "[/] ";
             }
 
+            if (!string.IsNullOrWhiteSpace(workspace.Value.SymLinkTarget))
+            {
+                var symLinkTarget = workspace.Value.SymLinkTarget.Trim().TrimStart('/');
+                workspacePanelContent += $"[green]https://" + _generalConfig.Proxy.SubDomain + "." + _generalConfig.Proxy.Domain + "/" + symLinkTarget + "[/] ";
+            }
+
             workspacePanelContent += "\n";
         }
 

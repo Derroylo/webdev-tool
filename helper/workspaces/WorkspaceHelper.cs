@@ -232,6 +232,11 @@ public class WorkspaceHelper(
                 
                 CreateVhostWorkspace(workspace.Value);
             }
+
+            if (!string.IsNullOrWhiteSpace(workspace.Value.SymLinkTarget))
+            {
+                CreateWorkspaceSymlink(workspace.Key, workspace.Value);
+            }
         }
 
         if (workspaces.Count > 0)
@@ -242,6 +247,67 @@ public class WorkspaceHelper(
         }
         
         return true;
+    }
+
+    private void CreateWorkspaceSymlink(string workspaceKey, WorkspaceEntryConfiguration workspace)
+    {
+        var workspacePath = _pathHelper.GetWorkspacePath(_environmentHelper.IsRunningInDevContainer());
+        var mainDocRoot = _workspacesConfig.Workspaces.TryGetValue("main", out var mainWorkspace)
+            ? mainWorkspace.DocRoot
+            : "public";
+
+        var projectDocRoot = Path.Combine(workspacePath, mainDocRoot);
+        var target = workspace.SymLinkTarget.Trim().TrimStart('/', '\\');
+        var symlinkPath = Path.Combine(projectDocRoot, target);
+        var symlinkParentDir = Path.GetDirectoryName(symlinkPath);
+
+        if (!string.IsNullOrEmpty(symlinkParentDir) && !Directory.Exists(symlinkParentDir))
+        {
+            Directory.CreateDirectory(symlinkParentDir);
+        }
+
+        var folder = string.IsNullOrEmpty(workspace.Folder) ? workspaceKey : workspace.Folder;
+        var hasCustomSource = !string.IsNullOrWhiteSpace(workspace.SymLinkSource);
+        var sourceSubPath = hasCustomSource ? workspace.SymLinkSource.Trim() : workspace.DocRoot;
+        var sourcePath = Path.Combine(workspacePath, _generalConfig.WorkspaceFolder, folder, sourceSubPath);
+
+        var linkTarget = hasCustomSource && Path.IsPathRooted(sourceSubPath)
+            ? sourcePath
+            : Path.GetRelativePath(symlinkParentDir ?? projectDocRoot, sourcePath);
+
+        var existingLinkTarget = new DirectoryInfo(symlinkPath).LinkTarget ?? new FileInfo(symlinkPath).LinkTarget;
+        if (existingLinkTarget != null)
+        {
+            if (existingLinkTarget == linkTarget)
+            {
+                _debugOutputHelper.WriteWarningOutput("Workspace symlink " + symlinkPath + " already exists. Skipping...", this);
+                return;
+            }
+
+            if (Directory.Exists(symlinkPath))
+            {
+                Directory.Delete(symlinkPath);
+            }
+            else
+            {
+                File.Delete(symlinkPath);
+            }
+        }
+        else if (Directory.Exists(symlinkPath) || File.Exists(symlinkPath))
+        {
+            _debugOutputHelper.WriteWarningOutput("Path " + symlinkPath + " already exists and is not a symlink. Skipping...", this);
+            return;
+        }
+
+        try
+        {
+            Directory.CreateSymbolicLink(symlinkPath, linkTarget);
+            _debugOutputHelper.WriteInfoOutput("Creating workspace symlink: " + symlinkPath + " -> " + linkTarget, this);
+        }
+        catch (Exception ex)
+        {
+            AnsiConsole.MarkupLine($"[red]Failed to create symlink for workspace {workspaceKey}: {ex.Message}[/]");
+        }
     }
 
     private void CreateVhostWorkspace(WorkspaceEntryConfiguration workspace, bool isMainWorkspace = false, bool isWwwSubdomain = false)
