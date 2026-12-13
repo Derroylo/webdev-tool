@@ -137,7 +137,6 @@ namespace WebDev.Tool
                 // Add Branches and their commands
                 config.AddBranch("admin", branch => AddAdminCommandBranch(branch, additionalCommands))
                     .RunOnlyOnHost()
-                    .ShowAllCommandsDirectly()
                     .ShowInCommonCommands();
 
                 config.AddBranch("apache", branch => AddApacheCommandBranch(branch, additionalCommands))
