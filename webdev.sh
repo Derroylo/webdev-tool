@@ -3,6 +3,9 @@
 # Disable job control
 set +m
 
+# Directory the user called the script from, restored after commands that change into workspace folders
+ORIG_DIR=$(pwd)
+
 # This file is the entrypoint for the tool and is required for the self-update
 
 # Get the location of this script
@@ -124,14 +127,14 @@ if [ -f "$WEBDEVDIR/.workspaces_start" ]; then
             # Start the workspace
             cd "$line" || continue
             devcontainer up --workspace-folder .
-            cd "$WEBDEVDIR" || exit 1
+            cd "$ORIG_DIR" || exit 1
         fi
     done < "$WEBDEVDIR/.workspaces_start"
   
     rm "$WEBDEVDIR/.workspaces_start"
        
-    # Show a summary of the workspaces to help user getting started
-    WEBDEV_DISABLE_HEADER=1 run_webdev "workspaces-start-summary"
+    # Show a summary of the project and workspaces to help user getting started
+    WEBDEV_DISABLE_HEADER=1 run_webdev "info"
 fi
 
 if [ -f "$WEBDEVDIR/.workspaces_tasks" ] && [[ ! "$@" == *"--not-main"* ]]; then   

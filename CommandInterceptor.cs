@@ -31,7 +31,8 @@ public class CommandInterceptor(IDebugOutputHelper _debugOutputHelper, IEnvironm
         _debugOutputHelper.WriteInfoOutput("Command tokens: " + string.Join(" ", commandTokens), this);
 
         if (commandTokens.Count == 2) {
-            // If the command can run in the current env, return (it is either allowed to run via property or not explicitly set)
+            // Check the branch restriction first, then the restriction of the subcommand
+            BranchCanRunInCurrentEnv(commandTokens[0]);
             EnsureCommandCanRunInCurrentEnv(commandTokens[0] + ":" + context.Name);
         } else {
             EnsureCommandCanRunInCurrentEnv(context.Name);

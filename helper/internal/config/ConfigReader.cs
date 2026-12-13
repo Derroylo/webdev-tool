@@ -8,13 +8,13 @@ namespace WebDev.Tool.Helper.Internal.Config
 {
     internal class ConfigReader
     {
+        private static readonly IDeserializer Deserializer = new DeserializerBuilder()
+            .WithNamingConvention(CamelCaseNamingConvention.Instance)
+            .Build();
+
         public static Configuration ReadConfigFile(string configFile)
         {
-            var deserializer = new DeserializerBuilder()
-                .WithNamingConvention(CamelCaseNamingConvention.Instance)
-                .Build();
-
-            return deserializer.Deserialize<Configuration>(File.ReadAllText(configFile));
+            return Deserializer.Deserialize<Configuration>(File.ReadAllText(configFile));
         }
 
         /// <summary>

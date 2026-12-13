@@ -31,6 +31,49 @@ namespace WebDev.Tool.Helper.Php
                     AnsiConsole.MarkupLine("Checking if the input is a valid php version....[green1]Valid[/]");
 
                     string currentPhpVersion = _phpVersionHelper.GetCurrentPhpVersion();
+                    string latestPhpVersion = availablePhpVersions[0];
+
+                    // Apt and apache work is collected and executed at most once: one apt-get update, one install, one apache restart
+                    bool aptUpdated = false;
+                    bool apacheRestartNeeded = false;
+                    HashSet<string> installedPackages = null;
+
+                    void EnsureAptUpdated()
+                    {
+                        if (aptUpdated)
+                        {
+                            return;
+                        }
+
+                        var updateRes = _execCommand.Exec("sudo apt-get update");
+                        aptUpdated = true;
+
+                        AnsiConsole.MarkupLine("Updating package manager list...[green1]Done[/]");
+
+                        _debugOutputHelper.WriteInfoOutput("Update result: " + updateRes, this);
+                    }
+
+                    HashSet<string> GetInstalledPackages()
+                    {
+                        installedPackages ??= ParsePackageNames(_execCommand.Exec("apt list --installed"));
+
+                        return installedPackages;
+                    }
+
+                    void RestartApacheIfNeeded()
+                    {
+                        if (!apacheRestartNeeded)
+                        {
+                            return;
+                        }
+
+                        _execCommand.Exec("apachectl stop");
+                        _execCommand.Exec("apachectl start");
+
+                        AnsiConsole.MarkupLine("Restarting apache...[green1]Success[/]");
+
+                        apacheRestartNeeded = false;
+                    }
 
                     // Check if we have selected another version as the currently active one
                     if (newVersion != currentPhpVersion) {
@@ -43,10 +86,9 @@ namespace WebDev.Tool.Helper.Php
 
                         _execCommand.Exec("sudo update-alternatives --set phpize /usr/bin/phpize" + newVersion);
                         AnsiConsole.MarkupLine("update-alternatives --set phpize /usr/bin/phpize" + newVersion + "...[green1]Success[/]");
-                        
+
                         // Update the version apache uses
-                        _execCommand.Exec("sudo apt-get update");
-                        AnsiConsole.MarkupLine("apt-get update...[green1]Success[/]");
+                        EnsureAptUpdated();
 
                         _execCommand.Exec("sudo apt-get install -y libapache2-mod-php" + newVersion);
                         AnsiConsole.MarkupLine("apt-get install -y libapache2-mod-php" + newVersion + "...[green1]Success[/]");
@@ -56,19 +98,18 @@ namespace WebDev.Tool.Helper.Php
 
                         _execCommand.Exec("sudo a2enmod php" + newVersion);
                         AnsiConsole.MarkupLine("a2enmod php" + newVersion + "...[green1]Success[/]");
-                        
-                        // Restarting Apache
-                        _execCommand.Exec("apachectl stop");
-                        _execCommand.Exec("apachectl start");
-                        
-                        AnsiConsole.MarkupLine("Restarting apache...[green1]Success[/]");
-                        
+
+                        // Apache is restarted once at the end instead of after every step
+                        apacheRestartNeeded = true;
+
                         string testResult = _phpVersionHelper.GetCurrentPhpVersionOutput();
 
                         _debugOutputHelper.WriteInfoOutput("Test result: " + testResult, this);
 
                         if (!testResult.Contains(newVersion)) {
                             AnsiConsole.MarkupLine("Validating that the new version has been set....[red]Failed[/]");
+
+                            RestartApacheIfNeeded();
 
                             return;
                         }
@@ -82,87 +123,56 @@ namespace WebDev.Tool.Helper.Php
 
                     ctx.Status("Checking if the active php version has the same packages installed as the newest one...");
 
+                    // Packages that have to be installed for the new version, installed together below
+                    var packagesToInstall = new List<string>();
+
                     // Check if the newVersion is not the latest one and verify all packages are installed in the newVersion too
-                    if (newVersion != availablePhpVersions[0]) {
-                        // Read currently installed packages
-                        var installedPackages = _execCommand.Exec("apt list --installed");
+                    if (newVersion != latestPhpVersion) {
+                        var installed = GetInstalledPackages();
 
-                        var packagesList = installedPackages.Split("\n");
-                        var packagesCleaned = new List<string>();
+                        var missingPackages = installed
+                            .Where(p => p.Contains("php" + latestPhpVersion + "-"))
+                            .Select(p => p.Replace("php" + latestPhpVersion + "-", "php" + newVersion + "-"))
+                            .Where(p => !installed.Contains(p))
+                            .ToList();
 
-                        foreach (string package in packagesList) {
-                            var tmp = package.Split("/");
+                        if (missingPackages.Count > 0) {
+                            AnsiConsole.MarkupLine("Installing missing packages..." + string.Join(" ", missingPackages));
 
-                            packagesCleaned.Add(tmp[0].Trim());
-                        }
-
-                        var latestPackages = packagesCleaned.Where(p => p.Contains("php" + availablePhpVersions[0] + "-")).ToArray();
-
-                        var newVersionPackages = packagesCleaned.Where(p => p.Contains("php" + newVersion + "-")).ToArray();
-
-                        var missingPackages = latestPackages.Where(p => !newVersionPackages.Contains(p.Replace("php" + availablePhpVersions[0] + "-", "php" + newVersion + "-"))).ToArray();
-
-                        if (missingPackages.Length > 0) {
-                            var updateRes = _execCommand.Exec("sudo apt-get update");
-                            AnsiConsole.MarkupLine("Updating package manager list...[green1]Done[/]");
-
-                            _debugOutputHelper.WriteInfoOutput("Update result: " + updateRes, this);
-
-                            string packages = string.Join(" ", missingPackages).Replace("php" + availablePhpVersions[0] + "-", "php" + newVersion + "-");
-
-                            var installRes = _execCommand.Exec("sudo apt-get install -y " + packages);
-                            AnsiConsole.MarkupLine("Installing packages...[green1]Done[/]");
-                            
-                            _debugOutputHelper.WriteInfoOutput("Install result: " + installRes, this);
-
-                            // Restart webserver so newly installed packages are available
-                            _execCommand.Exec("apachectl stop");
-                            _execCommand.Exec("apachectl start");
-                            AnsiConsole.MarkupLine("Restarting apache...[green1]Success[/]");
+                            packagesToInstall.AddRange(missingPackages);
                         }
                     }
 
                     ctx.Status("Checking if additional packages are defined in the config file...");
 
                     if (_phpConfig.Packages.Count > 0) {
-                        // Read currently installed packages
-                        var installedPackages = _execCommand.Exec("apt list --installed");
+                        var installed = GetInstalledPackages();
 
-                        var packagesList = installedPackages.Split("\n");
-                        var packagesCleaned = new List<string>();
+                        var configPackages = _phpConfig.Packages
+                            .Select(p => p.Replace("VERSION", newVersion).Replace("php-", "php" + newVersion + "-"))
+                            .Where(p => !installed.Contains(p))
+                            .ToList();
 
-                        foreach (string package in packagesList) {
-                            var tmp = package.Split("/");
-
-                            packagesCleaned.Add(tmp[0].Trim());
-                        }
-
-                        var packagesToCheck = _phpConfig.Packages;
-
-                        // Check if packages from the config file are not already installed
-                        var packagesToInstall = packagesToCheck.Where(p => !packagesCleaned.Contains(p.Replace("VERSION", newVersion).Replace("php-", "php" + newVersion + "-"))).ToArray();
-
-                        if (packagesToInstall.Length > 0) {
-                            var updateRes = _execCommand.Exec("sudo apt-get update");
-                            AnsiConsole.MarkupLine("Updating package manager list...[green1]Done[/]");
-
-                            _debugOutputHelper.WriteInfoOutput("Update result: " + updateRes, this);
-
-                            string packages = string.Join(" ", packagesToInstall).Replace("VERSION", newVersion).Replace("php-", "php" + newVersion + "-");
-
-                            var installRes = _execCommand.Exec("sudo apt-get install -y " + packages);
-                            AnsiConsole.MarkupLine("Installing packages...[green1]Done[/]");
-                            
-                            _debugOutputHelper.WriteInfoOutput("Install result: " + installRes, this);
-
-                            // Restart webserver so newly installed packages are available
-                            _execCommand.Exec("apachectl stop");
-                            _execCommand.Exec("apachectl start");
-                            AnsiConsole.MarkupLine("Restarting apache...[green1]Success[/]");
-                        }
+                        packagesToInstall.AddRange(configPackages);
                     } else {
                         AnsiConsole.MarkupLine("Checking if additional packages are defined in the config file...[cyan3]Not found[/]");
                     }
+
+                    var uniquePackages = packagesToInstall.Distinct().ToList();
+
+                    if (uniquePackages.Count > 0) {
+                        EnsureAptUpdated();
+
+                        var installRes = _execCommand.Exec("sudo apt-get install -y " + string.Join(" ", uniquePackages));
+                        AnsiConsole.MarkupLine("Installing packages...[green1]Done[/]");
+
+                        _debugOutputHelper.WriteInfoOutput("Install result: " + installRes, this);
+
+                        // Newly installed packages (e.g. modules) are only available after apache has been restarted
+                        apacheRestartNeeded = true;
+                    }
+
+                    RestartApacheIfNeeded();
 
                     ctx.Status("Saving the new active version so it can be restored...");
 
@@ -181,6 +191,24 @@ namespace WebDev.Tool.Helper.Php
                 });
 
             AnsiConsole.MarkupLine("PHP Version has been set to " + newVersion);
+        }
+
+        // Converts the output of "apt list --installed" into a set of package names
+        private static HashSet<string> ParsePackageNames(string aptOutput)
+        {
+            var packageNames = new HashSet<string>();
+
+            foreach (string line in aptOutput.Split('\n'))
+            {
+                var name = line.Split('/')[0].Trim();
+
+                if (name.Length > 0)
+                {
+                    packageNames.Add(name);
+                }
+            }
+
+            return packageNames;
         }
     }
 }

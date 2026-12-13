@@ -66,14 +66,7 @@ namespace WebDev.Tool.Commands.Services
             var applicationDir = AppDomain.CurrentDomain.BaseDirectory;
             var projectName = _dockerHelper.GetProjectName();
 
-            if (File.Exists(_dockerComposeHelper.GetProxyFile()))
-            {
-                File.WriteAllText(applicationDir + ".services_start", "-f " + _dockerComposeHelper.GetFile() + " -f" + _dockerComposeHelper.GetProxyFile() + " -p " + projectName + " up " + (settings.Detached ? "-d " : "") + (settings.Recreate ? "--force-recreate " : "") +  string.Join(' ', activeServices));
-            }
-            else
-            {
-                File.WriteAllText(applicationDir + ".services_start", "-f " + _dockerComposeHelper.GetFile() + " -p " + projectName + " up " + (settings.Detached ? "-d " : "") + (settings.Recreate ? "--force-recreate " : "") +  string.Join(' ', activeServices));
-            }
+            File.WriteAllText(applicationDir + ".services_start", "-f " + _dockerComposeHelper.GetFile() + " -p " + projectName + " up " + (settings.Detached ? "-d " : "") + (settings.Recreate ? "--force-recreate " : "") +  string.Join(' ', activeServices));
 
             return 0;
         }

@@ -30,64 +30,43 @@ namespace WebDev.Tool.Helper.Docker
 
         public List<string> GetRunningDevContainers()
         {
-            var containers = new HashSet<string>();
+            // One docker call returns all running containers with the labels needed for the lookups below
+            var output = _execCommand.Exec("docker ps -f status=running --format \"{{.ID}}|{{.Label \\\"devcontainer.local_folder\\\"}}|{{.Label \\\"com.docker.compose.project\\\"}}|{{.Label \\\"com.docker.compose.project.working_dir\\\"}}\"");
 
-            // 1. Find all running containers managed by devcontainer CLI / IDE extension and their companion services
-            var devContainersOutput = _execCommand.Exec("docker ps -q -f status=running -f \"label=devcontainer.local_folder\"");
-            if (!string.IsNullOrWhiteSpace(devContainersOutput))
+            var rows = new List<(string Id, bool IsDevContainer, string Project, string WorkingDir)>();
+            foreach (var line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
             {
-                foreach (var id in devContainersOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                var parts = line.Trim().Split('|', 4);
+                if (parts.Length < 4 || string.IsNullOrEmpty(parts[0]))
                 {
-                    var trimmed = id.Trim();
-                    if (!string.IsNullOrEmpty(trimmed))
-                    {
-                        containers.Add(trimmed);
-                    }
+                    continue;
                 }
 
-                var projectsOutput = _execCommand.Exec("docker ps -f status=running -f \"label=devcontainer.local_folder\" --format \"{{.Label \\\"com.docker.compose.project\\\"}}\"");
-                if (!string.IsNullOrWhiteSpace(projectsOutput))
-                {
-                    var projects = projectsOutput
-                        .Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                        .Select(p => p.Trim())
-                        .Where(p => !string.IsNullOrEmpty(p))
-                        .Distinct();
-
-                    foreach (var project in projects)
-                    {
-                        var projectContainers = _execCommand.Exec($"docker ps -q -f status=running -f \"label=com.docker.compose.project={project}\"");
-                        if (!string.IsNullOrWhiteSpace(projectContainers))
-                        {
-                            foreach (var id in projectContainers.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-                            {
-                                var trimmed = id.Trim();
-                                if (!string.IsNullOrEmpty(trimmed))
-                                {
-                                    containers.Add(trimmed);
-                                }
-                            }
-                        }
-                    }
-                }
+                rows.Add((
+                    parts[0].Trim(),
+                    !string.IsNullOrWhiteSpace(parts[1]),
+                    parts[2].Trim(),
+                    parts[3].Trim().Replace('\\', '/')
+                ));
             }
 
-            // 2. Also find running compose service containers started from a .devcontainer directory (e.g. via webdev services start without a running main devcontainer)
-            var workingDirOutput = _execCommand.Exec("docker ps -f status=running --format \"{{.ID}}|{{.Label \\\"com.docker.compose.project.working_dir\\\"}}\"");
-            if (!string.IsNullOrWhiteSpace(workingDirOutput))
+            // 1. Containers managed by devcontainer CLI / IDE extension, and all containers of their compose projects
+            var devContainerProjects = rows
+                .Where(r => r.IsDevContainer && !string.IsNullOrEmpty(r.Project))
+                .Select(r => r.Project)
+                .ToHashSet();
+
+            var containers = rows
+                .Where(r => r.IsDevContainer || devContainerProjects.Contains(r.Project))
+                .Select(r => r.Id)
+                .ToHashSet();
+
+            // 2. Compose service containers started from a .devcontainer directory (e.g. via webdev services start without a running main devcontainer)
+            foreach (var row in rows)
             {
-                foreach (var line in workingDirOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                if (row.WorkingDir.EndsWith("/.devcontainer", StringComparison.OrdinalIgnoreCase))
                 {
-                    var parts = line.Split('|', 2);
-                    if (parts.Length == 2)
-                    {
-                        var id = parts[0].Trim();
-                        var workingDir = parts[1].Trim().Replace('\\', '/');
-                        if (!string.IsNullOrEmpty(id) && workingDir.EndsWith("/.devcontainer", StringComparison.OrdinalIgnoreCase))
-                        {
-                            containers.Add(id);
-                        }
-                    }
+                    containers.Add(row.Id);
                 }
             }
 
@@ -282,14 +261,15 @@ namespace WebDev.Tool.Helper.Docker
             AnsiConsole.MarkupLine("[yellow]Deprecation Warning:[/] Top-level 'name' is not set in .devcontainer/docker-compose.yml. Falling back to the folder name as project name. This legacy behavior will be removed in version 0.5.");
         }
 
+        private static readonly YamlDotNet.Serialization.IDeserializer ComposeDeserializer = new YamlDotNet.Serialization.DeserializerBuilder()
+            .WithNamingConvention(CamelCaseNamingConvention.Instance)
+            .Build();
+
         private static Dictionary<object, object> ParseComposeFile(string composeFile)
         {
             try
             {
-                var deserializer = new YamlDotNet.Serialization.DeserializerBuilder()
-                    .WithNamingConvention(CamelCaseNamingConvention.Instance)
-                    .Build();
-                return deserializer.Deserialize<Dictionary<object, object>>(File.ReadAllText(composeFile));
+                return ComposeDeserializer.Deserialize<Dictionary<object, object>>(File.ReadAllText(composeFile));
             }
             catch
             {

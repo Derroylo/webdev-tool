@@ -109,16 +109,34 @@ namespace WebDev.Tool.Helper.Internal
 
         public static ICommandConfigurator RunOnlyInEnvironment(this ICommandConfigurator configurator, string env, string parentBranchName = null)
         {
-            return configurator;
+            // No webDevEnv defined in the script means no restriction
+            if (string.IsNullOrEmpty(env))
+            {
+                return configurator;
+            }
+
             var commandName = GetCommandName(configurator);
 
-            if (!string.IsNullOrEmpty(commandName) && !string.IsNullOrEmpty(env) && env == "host")
+            if (string.IsNullOrEmpty(commandName))
             {
-                _runOnlyOnHostCommands.Add(parentBranchName != null ? parentBranchName + ":" + commandName : commandName);
-            } else if (!string.IsNullOrEmpty(commandName) && !string.IsNullOrEmpty(env) && (env == "devcontainer" || env == "container")) {
-                _runOnlyInDevcontainerCommands.Add(parentBranchName != null ? parentBranchName + ":" + commandName : commandName);
-            } else {
                 AnsiConsole.MarkupLine($"[red]Failed to get the command name[/]");
+
+                return configurator;
+            }
+
+            var scopedName = !string.IsNullOrEmpty(parentBranchName) ? parentBranchName + ":" + commandName : commandName;
+
+            if (env == "host")
+            {
+                _runOnlyOnHostCommands.Add(scopedName);
+            }
+            else if (env == "devcontainer" || env == "container")
+            {
+                _runOnlyInDevcontainerCommands.Add(scopedName);
+            }
+            else
+            {
+                AnsiConsole.MarkupLine($"[yellow]Unknown webDevEnv '{Markup.Escape(env)}' for command {Markup.Escape(scopedName)}. Use 'host' or 'devcontainer'.[/]");
             }
 
             return configurator;

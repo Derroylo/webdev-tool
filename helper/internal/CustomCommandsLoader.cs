@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Collections.Generic;
 using WebDev.Tool.Classes;
@@ -7,8 +8,29 @@ using WebDev.Tool.Helper.Internal.Config.Sections;
 
 namespace WebDev.Tool.Helper.Internal
 {
-    public class CustomCommandsLoader(ShellScriptConfig _shellScriptConfig, WorkspacesConfig _workspacesConfig, GeneralConfig _generalConfig, IPathHelper _pathHelper, IEnvironmentHelper _environmentHelper)
+    public partial class CustomCommandsLoader(ShellScriptConfig _shellScriptConfig, WorkspacesConfig _workspacesConfig, GeneralConfig _generalConfig, IPathHelper _pathHelper, IEnvironmentHelper _environmentHelper)
     {
+        // All webdev tags start with this prefix, lines without it can be skipped
+        private const string TagPrefix = "# webDev";
+
+        [GeneratedRegex(@"\# webDevCommand: ([a-zA-Z0-9-_]+)")]
+        private static partial Regex CommandTagRegex();
+
+        [GeneratedRegex(@"\# webDevDescription: ([a-zA-Z0-9-_ ,]+)")]
+        private static partial Regex DescriptionTagRegex();
+
+        [GeneratedRegex(@"\# webDevBranch: ([a-zA-Z0-9-_]+)")]
+        private static partial Regex BranchTagRegex();
+
+        [GeneratedRegex(@"\# webDevBranchDescription: ([a-zA-Z0-9-_ ,]+)")]
+        private static partial Regex BranchDescriptionTagRegex();
+
+        [GeneratedRegex(@"\# webDevEnv: ([a-zA-Z0-9-_]+)")]
+        private static partial Regex EnvTagRegex();
+
+        [GeneratedRegex(@"\# webDevArgument: ([a-zA-Z0-9-_ ,]+)")]
+        private static partial Regex ArgumentTagRegex();
+
         public Dictionary<string, CustomBranch> Load()
         {           
             var scripts = SearchForShellScripts(".devcontainer/scripts");
@@ -86,8 +108,6 @@ namespace WebDev.Tool.Helper.Internal
 
         private ShellScriptSettings ProcessShellScript(string fileWithPath)
         {
-            string[] lines = File.ReadAllLines(fileWithPath);
-
             string command = string.Empty;
             string description = string.Empty;
             string branch = string.Empty;
@@ -95,52 +115,39 @@ namespace WebDev.Tool.Helper.Internal
             string env = string.Empty;
             List<string> args = new();
 
-            string commandPattern =  @"\# webDevCommand: ([a-zA-Z0-9-_]+)";
-            string descriptionPattern =  @"\# webDevDescription: ([a-zA-Z0-9-_ ,]+)";
-            string branchPattern =  @"\# webDevBranch: ([a-zA-Z0-9-_]+)";
-            string branchDescriptionPattern =  @"\# webDevBranchDescription: ([a-zA-Z0-9-_ ,]+)";
-            string envPattern =  @"\# webDevEnv: ([a-zA-Z0-9-_]+)";
-            string argsPattern =  @"\# webDevArgument: ([a-zA-Z0-9-_ ,]+)";
+            // Stream the file and run each tag regex once per matching line
+            foreach (string line in File.ReadLines(fileWithPath)) {
+                if (!line.Contains(TagPrefix, StringComparison.Ordinal)) {
+                    continue;
+                }
 
-            Regex commandRegex = new(commandPattern);
-            Regex descriptionRegex = new(descriptionPattern);
-            Regex branchRegex = new(branchPattern);
-            Regex branchDescriptionRegex = new(branchDescriptionPattern);
-            Regex argsRegex = new(argsPattern);
-            Regex envRegex = new(envPattern);
-
-            foreach (string line in lines) {
-                if (commandRegex.IsMatch(line)) {
-                    Match match = commandRegex.Match(line);
-
+                Match match = CommandTagRegex().Match(line);
+                if (match.Success) {
                     command = match.Groups[1].Value;
                 }
 
-                if (descriptionRegex.IsMatch(line)) {
-                    Match match = descriptionRegex.Match(line);
-
+                match = DescriptionTagRegex().Match(line);
+                if (match.Success) {
                     description = match.Groups[1].Value;
                 }
 
-                if (branchRegex.IsMatch(line)) {
-                    Match match = branchRegex.Match(line);
-
+                match = BranchTagRegex().Match(line);
+                if (match.Success) {
                     branch = match.Groups[1].Value;
                 }
 
-                if (branchDescriptionRegex.IsMatch(line)) {
-                    Match match = branchDescriptionRegex.Match(line);
-
+                match = BranchDescriptionTagRegex().Match(line);
+                if (match.Success) {
                     branchDescription = match.Groups[1].Value;
                 }
 
-                if (argsRegex.IsMatch(line)) {
-                    Match match = argsRegex.Match(line);
+                match = ArgumentTagRegex().Match(line);
+                if (match.Success) {
                     args.Add(match.Groups[1].Value);
                 }
 
-                if (envRegex.IsMatch(line)) {
-                    Match match = envRegex.Match(line);
+                match = EnvTagRegex().Match(line);
+                if (match.Success) {
                     env = match.Groups[1].Value;
                 }
             }

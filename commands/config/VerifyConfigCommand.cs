@@ -40,7 +40,7 @@ namespace WebDev.Tool.Commands.Config
             _debugOutputHelper.WriteInfoOutput("Executing VerifyConfigCommand", this);
             
             if (!_configHelper.ConfigFileExists) {
-                AnsiConsole.MarkupLine("[red]Config file not found. Make sure the file .devcontainer/devcontainer.json exists.[/]");
+                AnsiConsole.MarkupLine("[red]Config file not found. Make sure the file .devcontainer/webdev.yml exists.[/]");
 
                 return 0;
             }

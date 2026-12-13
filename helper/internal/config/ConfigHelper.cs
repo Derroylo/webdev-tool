@@ -8,15 +8,22 @@ namespace WebDev.Tool.Helper.Internal.Config
 {
     public class ConfigHelper(IPathHelper _pathHelper, IEnvironmentHelper _environmentHelper): IConfigHelper
     {
+        // The config state is shared by all config sections and helpers, so it is static like appConfig
         protected static Configuration appConfig;
 
-        private bool configFileExists = false;
+        private static bool configFileExists = false;
 
         public bool ConfigFileExists => configFileExists;
 
-        public bool ConfigUpdated { get; set; }
+        private static bool configUpdated = false;
 
-        private bool configFileValid = false;
+        public bool ConfigUpdated
+        {
+            get => configUpdated;
+            set => configUpdated = value;
+        }
+
+        private static bool configFileValid = false;
 
         public bool IsConfigFileValid => configFileValid;
 

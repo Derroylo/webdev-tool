@@ -9,6 +9,8 @@ namespace WebDev.Tool.Helper.Internal
 {
     public class TranslationHelper : ITranslationHelper
     {
+        private static readonly IDeserializer TranslationDeserializer = new DeserializerBuilder().Build();
+
         private readonly IAppSettingsHelper _appSettingsHelper;
         private readonly IPathHelper _pathHelper;
         private Dictionary<string, string> _translations = new();
@@ -78,10 +80,8 @@ namespace WebDev.Tool.Helper.Internal
             try
             {
                 var yaml = File.ReadAllText(filePath);
-                var deserializer = new DeserializerBuilder()
-                    .Build();
-                
-                var yamlObject = deserializer.Deserialize<Dictionary<object, object>>(yaml);
+
+                var yamlObject = TranslationDeserializer.Deserialize<Dictionary<object, object>>(yaml);
                 
                 // Flatten nested YAML structure to dot-notation keys
                 FlattenYamlObject(yamlObject, _translations);

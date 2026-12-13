@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading;
 using System.IO;
 using Spectre.Console;
 using WebDev.Tool.Helper.Secrets;
@@ -45,10 +44,9 @@ namespace WebDev.Tool.Helper
                     throw new Exception("Command '" + command + "' took longer then the timeout of " + timeoutInSeconds + "s. Check the output for clues on what went wrong: " + result);
                 }
 
+                // Parameterless WaitForExit makes sure all asynchronous output events have been processed
+                proc.WaitForExit();
                 exitCode = proc.ExitCode;
-
-                // Add a little sleep so that we can make sure even on success to catch all output
-                Thread.Sleep(200);
             }
 
             return (exitCode, result.TrimEnd('\n'));
@@ -132,10 +130,8 @@ namespace WebDev.Tool.Helper
                 proc.BeginErrorReadLine();
                 proc.BeginOutputReadLine();
 
+                // Parameterless WaitForExit makes sure all asynchronous output events have been processed
                 proc.WaitForExit();
-
-                // Add a little sleep to ensure all output is captured
-                Thread.Sleep(200);
             }
         }
     }

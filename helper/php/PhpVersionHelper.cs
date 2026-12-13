@@ -1,30 +1,27 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace WebDev.Tool.Helper.Php
 {
     public partial class PhpVersionHelper(ExecCommand _execCommand) : IPhpVersionHelper
     {
+        [GeneratedRegex(@"Alternative: /usr/bin/php(\d+\.\d+)")]
+        private static partial Regex AlternativeVersionRegex();
+
+        /// <summary>
+        /// Returns the installed PHP versions (e.g. "8.3", "8.2") sorted descending, so index 0 is always the newest version.
+        /// </summary>
         public List<string> GetAvailablePhpVersions()
         {
-            var availablePhpVersions = new List<string>();
+            string output = _execCommand.Exec("update-alternatives --query php");
 
-            string pattern = @"Alternative: \/usr\/bin\/php([0-9.]+)";
-            string input = _execCommand.Exec("update-alternatives --query php");
-
-            RegexOptions options = RegexOptions.Multiline;
-        
-            foreach (Match m in Regex.Matches(input, pattern, options))
-            {
-                if (!m.Groups.ContainsKey("1") || m.Groups[1].ToString().Length < 3) {
-                    continue;
-                }
-
-                availablePhpVersions.Insert(0, m.Groups[1].ToString());
-            }
-
-            return availablePhpVersions;
+            return AlternativeVersionRegex().Matches(output)
+                .Select(m => m.Groups[1].Value)
+                .Distinct()
+                .OrderByDescending(v => Version.Parse(v))
+                .ToList();
         }
 
         public string GetCurrentPhpVersion()
@@ -40,7 +37,8 @@ namespace WebDev.Tool.Helper.Php
             return match.Groups[1].Value;
         }
 
-        [GeneratedRegex(@"(?:PHP) ([(0-9)].[(0-9)])")]
+        // Matches the version in the output of "php -version", e.g. "PHP 8.2.3 (cli) ..." -> "8.2"
+        [GeneratedRegex(@"PHP (\d+\.\d+)")]
         private partial Regex PhpVersionMatchRegex();
 
         public string GetCurrentPhpVersionOutput()

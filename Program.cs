@@ -48,7 +48,7 @@ namespace WebDev.Tool
 
             services.RegisterAssemblyPublicNonGenericClasses()
                 .Where(c => c.Name.EndsWith("Helper"))
-                .AsPublicImplementedInterfaces();
+                .AsPublicImplementedInterfaces(ServiceLifetime.Singleton);
 
             // Register config section classes
             services.AddSingleton<GeneralConfig>();
@@ -66,7 +66,8 @@ namespace WebDev.Tool
             services.AddSingleton<ISecretsLoader, SecretsLoader>();
 
             var serviceProvider = services.BuildServiceProvider();
-            var app     = new CommandApp(new TypeRegistrar(services));
+            // The same provider is used for the pre-run helpers below and for the commands, so both share the same instances
+            var app     = new CommandApp(new TypeRegistrar(serviceProvider));
             
             // Get helpers from DI for use in Program.cs
             var updateHelper = serviceProvider.GetRequiredService<IUpdateHelper>();
@@ -236,7 +237,7 @@ namespace WebDev.Tool
                             branch.AddCommand<ShellFileCommand>(cmd.Command)
                                 .WithData(cmd)
                                 .WithDescription(cmd.Description)
-                                .RunOnlyInEnvironment(cmd.Env);
+                                .RunOnlyInEnvironment(cmd.Env, entry.Value.Name);
                         }
                     });
                 }
@@ -247,7 +248,7 @@ namespace WebDev.Tool
                         config.AddCommand<ShellFileCommand>(cmd.Command)
                             .WithData(cmd)
                             .WithDescription(cmd.Description)
-                            .RunOnlyInEnvironment(cmd.Env);
+                            .RunOnlyInEnvironment(cmd.Env, null);
                     }
                 }
             });
@@ -383,7 +384,7 @@ namespace WebDev.Tool
                     branch.AddCommand<ShellFileCommand>(cmd.Command)
                         .WithData(cmd)
                         .WithDescription(cmd.Description)
-                        .RunOnlyInEnvironment(cmd.Env);
+                        .RunOnlyInEnvironment(cmd.Env, customBranch.Name);
                 }
             }
         }
@@ -401,7 +402,7 @@ namespace WebDev.Tool
                     branch.AddCommand<ShellFileCommand>(cmd.Command)
                         .WithData(cmd)
                         .WithDescription(cmd.Description)
-                        .RunOnlyInEnvironment(cmd.Env);
+                        .RunOnlyInEnvironment(cmd.Env, customBranch.Name);
                 }
             }
         }
@@ -444,7 +445,7 @@ namespace WebDev.Tool
                     branch.AddCommand<ShellFileCommand>(cmd.Command)
                         .WithData(cmd)
                         .WithDescription(cmd.Description)
-                        .RunOnlyInEnvironment(cmd.Env);
+                        .RunOnlyInEnvironment(cmd.Env, customBranch.Name);
                 }
             }
         }
@@ -474,7 +475,7 @@ namespace WebDev.Tool
                     branch.AddCommand<ShellFileCommand>(cmd.Command)
                         .WithData(cmd)
                         .WithDescription(cmd.Description)
-                        .RunOnlyInEnvironment(cmd.Env);
+                        .RunOnlyInEnvironment(cmd.Env, customBranch.Name);
                 }
             }
         }
@@ -495,7 +496,7 @@ namespace WebDev.Tool
                     branch.AddCommand<ShellFileCommand>(cmd.Command)
                         .WithData(cmd)
                         .WithDescription(cmd.Description)
-                        .RunOnlyInEnvironment(cmd.Env);
+                        .RunOnlyInEnvironment(cmd.Env, customBranch.Name);
                 }
             }
         }
@@ -518,7 +519,7 @@ namespace WebDev.Tool
                     branch.AddCommand<ShellFileCommand>(cmd.Command)
                         .WithData(cmd)
                         .WithDescription(cmd.Description)
-                        .RunOnlyInEnvironment(cmd.Env);
+                        .RunOnlyInEnvironment(cmd.Env, customBranch.Name);
                 }
             }
         }
@@ -542,7 +543,7 @@ namespace WebDev.Tool
                     branch.AddCommand<ShellFileCommand>(cmd.Command)
                         .WithData(cmd)
                         .WithDescription(cmd.Description)
-                        .RunOnlyInEnvironment(cmd.Env);
+                        .RunOnlyInEnvironment(cmd.Env, customBranch.Name);
                 }
             }
         }
@@ -567,7 +568,7 @@ namespace WebDev.Tool
                     branch.AddCommand<ShellFileCommand>(cmd.Command)
                         .WithData(cmd)
                         .WithDescription(cmd.Description)
-                        .RunOnlyInEnvironment(cmd.Env);
+                        .RunOnlyInEnvironment(cmd.Env, customBranch.Name);
                 }
             }
         }
@@ -594,7 +595,7 @@ namespace WebDev.Tool
                     branch.AddCommand<ShellFileCommand>(cmd.Command)
                         .WithData(cmd)
                         .WithDescription(cmd.Description)
-                        .RunOnlyInEnvironment(cmd.Env);
+                        .RunOnlyInEnvironment(cmd.Env, customBranch.Name);
                 }
             }
         }
@@ -616,7 +617,7 @@ namespace WebDev.Tool
                     branch.AddCommand<ShellFileCommand>(cmd.Command)
                         .WithData(cmd)
                         .WithDescription(cmd.Description)
-                        .RunOnlyInEnvironment(cmd.Env);
+                        .RunOnlyInEnvironment(cmd.Env, customBranch.Name);
                 }
             }
         }
@@ -642,7 +643,7 @@ namespace WebDev.Tool
                     branch.AddCommand<ShellFileCommand>(cmd.Command)
                         .WithData(cmd)
                         .WithDescription(cmd.Description)
-                        .RunOnlyInEnvironment(cmd.Env);
+                        .RunOnlyInEnvironment(cmd.Env, customBranch.Name);
                 }
             }
         }

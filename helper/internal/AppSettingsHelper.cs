@@ -9,6 +9,10 @@ namespace WebDev.Tool.Helper.Internal;
 
 public class AppSettingsHelper : IAppSettingsHelper
 {
+    private static readonly IDeserializer Deserializer = new DeserializerBuilder()
+        .WithNamingConvention(CamelCaseNamingConvention.Instance)
+        .Build();
+
     public AppSettings AppSettings { get; private set; } = new AppSettings();
     
     public void LoadAppSettings(bool rethrowParseException = false)
@@ -22,11 +26,7 @@ public class AppSettingsHelper : IAppSettingsHelper
 
         try
         {
-            var deserializer = new DeserializerBuilder()
-                .WithNamingConvention(CamelCaseNamingConvention.Instance)
-                .Build();
-            
-            AppSettings = deserializer.Deserialize<AppSettings>(File.ReadAllText(Path.Combine(appDir, "appsettings.yml")));
+            AppSettings = Deserializer.Deserialize<AppSettings>(File.ReadAllText(Path.Combine(appDir, "appsettings.yml")));
         }
         catch
         {

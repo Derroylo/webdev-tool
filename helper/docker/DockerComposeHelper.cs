@@ -22,27 +22,15 @@ namespace WebDev.Tool.Helper.Docker
             return workspacePath + "/.devcontainer/" + filename;
         }
         
-        public string GetProxyFile()
-        {
-            var filename = _generalConfig.ComposeFileName.Replace(".yml", ".proxy.yml");
-
-            var workspacePath = Environment.GetEnvironmentVariable("WEBDEV_WORKSPACE_FOLDER");
-
-            if (string.IsNullOrEmpty(workspacePath)) {
-                workspacePath = Directory.GetCurrentDirectory();
-            }
-
-            return workspacePath + "/.devcontainer/" + filename;
-        }
+        private static readonly YamlDotNet.Serialization.IDeserializer ComposeDeserializer = new YamlDotNet.Serialization.DeserializerBuilder()
+                                    .WithNamingConvention(CamelCaseNamingConvention.Instance)
+                                    .Build();
 
         public Dictionary<string, Dictionary<string, string>> GetServices(string filename)
         {
             var services = new Dictionary<string, Dictionary<string, string>>();
 
-            var deserializer = new YamlDotNet.Serialization.DeserializerBuilder()
-                                    .WithNamingConvention(CamelCaseNamingConvention.Instance)
-                                    .Build();
-            dynamic dockerCompose = deserializer.Deserialize<dynamic>(File.ReadAllText(filename));
+            dynamic dockerCompose = ComposeDeserializer.Deserialize<dynamic>(File.ReadAllText(filename));
 
             foreach (KeyValuePair<object, object> item in dockerCompose["services"]) {
                 var serviceInfos = new Dictionary<string, string>();
