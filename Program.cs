@@ -366,15 +366,11 @@ namespace WebDev.Tool
                 .WithDescription("Updates the traefik config file")
                 .WithAlias("t");
 
-            branch.AddCommand<NotYetImplementedCommand>("domains")
-                .WithDescription("List all domains configured in the traefik config file")
-                .WithAlias("d");  
-
-            branch.AddCommand<NotYetImplementedCommand>("update-certs")
+            branch.AddCommand<UpdateCertsCommand>("update-certs")
                 .WithDescription("Updates the certificates")
                 .WithAlias("u");  
 
-            branch.AddCommand<NotYetImplementedCommand>("install-certs")
+            branch.AddCommand<InstallCertsCommand>("install-certs")
                 .WithDescription("Installs the root CA certificates")
                 .WithAlias("i");
             
