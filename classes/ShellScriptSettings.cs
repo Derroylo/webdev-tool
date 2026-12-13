@@ -15,7 +15,9 @@ namespace WebDev.Tool.Classes
 
         public List<string> Arguments { get; } = new();
 
-        public ShellScriptSettings(string command, string description = null, string branch = null, string branchDescription = null, List<string> arguments = null) {
+        public string Env { get; } = string.Empty;
+
+        public ShellScriptSettings(string command, string description = null, string branch = null, string branchDescription = null, List<string> arguments = null, string env = null) {
             if (string.IsNullOrEmpty(command) || command.Length < 1) {
                 throw new Exception("Missing command");
             }
@@ -36,6 +38,10 @@ namespace WebDev.Tool.Classes
 
             if (arguments != null && arguments.Count > 0) {
                 this.Arguments = arguments;
+            }
+
+            if (env != null && env.Length > 0) {
+                this.Env = env;
             }
         }
     }

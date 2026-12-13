@@ -107,6 +107,23 @@ namespace WebDev.Tool.Helper.Internal
             return configurator;
         }
 
+        public static ICommandConfigurator RunOnlyInEnvironment(this ICommandConfigurator configurator, string env, string parentBranchName = null)
+        {
+            return configurator;
+            var commandName = GetCommandName(configurator);
+
+            if (!string.IsNullOrEmpty(commandName) && !string.IsNullOrEmpty(env) && env == "host")
+            {
+                _runOnlyOnHostCommands.Add(parentBranchName != null ? parentBranchName + ":" + commandName : commandName);
+            } else if (!string.IsNullOrEmpty(commandName) && !string.IsNullOrEmpty(env) && (env == "devcontainer" || env == "container")) {
+                _runOnlyInDevcontainerCommands.Add(parentBranchName != null ? parentBranchName + ":" + commandName : commandName);
+            } else {
+                AnsiConsole.MarkupLine($"[red]Failed to get the command name[/]");
+            }
+
+            return configurator;
+        }
+
         public static ICommandConfigurator ShowInCommonCommands(this ICommandConfigurator configurator, string parentBranchName = null)
         {
             var commandName = GetCommandName(configurator);

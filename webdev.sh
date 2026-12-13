@@ -12,7 +12,7 @@ SCRIPTPATH=$(dirname "$SCRIPT")
 # Directory where webdev is located
 WEBDEVDIR=$SCRIPTPATH
 
-# Helper to run either the single-file binary or the DLL via dotnet
+# Helper to run either the DLL via dotnet or the single-file binary
 run_webdev() {
     if [ -f "$WEBDEVDIR/webdev-tool.dll" ]; then
         dotnet "$WEBDEVDIR/webdev-tool.dll" "$@"
@@ -117,11 +117,15 @@ if [ -f "$WEBDEVDIR/.workspaces_tasks" ] && [[ ! "$@" == *"--not-main"* ]]; then
     rm "$WEBDEVDIR/.workspaces_tasks"
 fi
 
-# Check if we want to open a terminal in the devcontainer
+# Check if we want to open a terminal in the devcontainer or a service container
 if [ -f "$WEBDEVDIR/.terminal" ]; then
-    id=$(<"$WEBDEVDIR/.terminal")
+    read -r id workdir < "$WEBDEVDIR/.terminal"
     
     rm "$WEBDEVDIR/.terminal"
 
-    docker exec -it -w /var/www/html $id bash
+    if [ -n "$workdir" ]; then
+        docker exec -it -w "$workdir" "$id" bash
+    else
+        docker exec -it "$id" sh -c 'if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi'
+    fi
 fi

@@ -99,6 +99,72 @@ namespace WebDev.Tool.Helper.Docker
             _execCommand.ExecWithDirectOutput("docker stop " + name);
         }
 
+        public string GetRunningServiceContainerId(string serviceName)
+        {
+            if (string.IsNullOrWhiteSpace(serviceName))
+            {
+                return null;
+            }
+
+            // 1. Try matching by compose project + service label
+            try
+            {
+                var projectName = GetProjectName();
+                if (!string.IsNullOrWhiteSpace(projectName))
+                {
+                    var projectServiceOutput = _execCommand.Exec($"docker ps -q -f status=running -f \"label=com.docker.compose.project={projectName}\" -f \"label=com.docker.compose.service={serviceName}\"");
+                    var containerId = FirstNonEmptyLine(projectServiceOutput);
+                    if (!string.IsNullOrEmpty(containerId))
+                    {
+                        return containerId;
+                    }
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                // Fall through to other lookup strategies
+            }
+
+            // 2. Try matching by container_name/alias defined in docker-compose.yml
+            var composeFile = _dockerComposeHelper.GetFile();
+            if (File.Exists(composeFile))
+            {
+                var services = _dockerComposeHelper.GetServices(composeFile);
+                if (services.TryGetValue(serviceName, out var serviceInfo) && serviceInfo.TryGetValue("alias", out var alias) && !string.IsNullOrWhiteSpace(alias))
+                {
+                    var aliasOutput = _execCommand.Exec($"docker ps -q -f status=running -f \"name=^/{alias}$\"");
+                    var containerId = FirstNonEmptyLine(aliasOutput);
+                    if (!string.IsNullOrEmpty(containerId))
+                    {
+                        return containerId;
+                    }
+                }
+            }
+
+            // 3. Fallback: match by compose service label across projects
+            var serviceLabelOutput = _execCommand.Exec($"docker ps -q -f status=running -f \"label=com.docker.compose.service={serviceName}\"");
+            var labelContainerId = FirstNonEmptyLine(serviceLabelOutput);
+            if (!string.IsNullOrEmpty(labelContainerId))
+            {
+                return labelContainerId;
+            }
+
+            // 4. Fallback: match by exact container name
+            var nameOutput = _execCommand.Exec($"docker ps -q -f status=running -f \"name=^/{serviceName}$\"");
+            return FirstNonEmptyLine(nameOutput);
+        }
+
+        private static string FirstNonEmptyLine(string output)
+        {
+            if (string.IsNullOrWhiteSpace(output))
+            {
+                return null;
+            }
+
+            var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            return lines.Length > 0 ? lines[0].Trim() : null;
+        }
+
         public bool ValidateComposeProjectConfig()
         {
             var composeFile = _dockerComposeHelper.GetFile();

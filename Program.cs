@@ -31,6 +31,7 @@ using System.Reflection;
 using NetCore.AutoRegisterDi;
 using WebDev.Tool.Helper.Secrets;
 using WebDev.Tool.Commands.Admin;
+using System.Diagnostics;
 
 namespace WebDev.Tool
 {
@@ -183,9 +184,11 @@ namespace WebDev.Tool
                 config.AddCommand<OpenDevcontainerTerminalCommand>("terminal")
                     .RunOnlyOnHost()
                     .ShowInCommonCommands()
-                    .WithDescription("Open a terminal to the running devcontainer");
+                    .WithDescription("Open a terminal to the running devcontainer or a running service");
 
                 config.AddCommand<SelfUpdateCommand>("update")
+                    .ShowInCommonCommands()
+                    .RunOnlyOnHost()
                     .WithDescription("Update this tool to the latest version");
 
                 config.AddCommand<ShowProjectInfoCommand>("info")
@@ -201,7 +204,9 @@ namespace WebDev.Tool
                     .IsHidden();
 
                 // Add Tools branch
-                config.AddBranch("tools", branch => AddToolsCommandBranch(branch, additionalCommands));
+                config.AddBranch("tools", branch => AddToolsCommandBranch(branch, additionalCommands))
+                    .ShowInCommonCommands()
+                    .RunOnlyOnHost();
 
                 List<string> reservedBranches = new() { "default", "config", "php", "nodejs", "apache", "mysql", "services", "restore", "secrets", "tasks", "task", "tests", "admin", "project" };
 
@@ -231,7 +236,8 @@ namespace WebDev.Tool
                         foreach (CustomCommand cmd in entry.Value.Commands) {
                             branch.AddCommand<ShellFileCommand>(cmd.Command)
                                 .WithData(cmd)
-                                .WithDescription(cmd.Description);
+                                .WithDescription(cmd.Description)
+                                .RunOnlyInEnvironment(cmd.Env);
                         }
                     });
                 }
@@ -241,7 +247,8 @@ namespace WebDev.Tool
                     foreach (CustomCommand cmd in branch.Commands) {
                         config.AddCommand<ShellFileCommand>(cmd.Command)
                             .WithData(cmd)
-                            .WithDescription(cmd.Description);
+                            .WithDescription(cmd.Description)
+                            .RunOnlyInEnvironment(cmd.Env);
                     }
                 }
             });
@@ -277,6 +284,28 @@ namespace WebDev.Tool
 
             // Try to load the app settings
             appSettingsHelper.LoadAppSettings(showException);
+
+            // Always surface invalid config errors, even when the program header is disabled
+            // (e.g. --no-header). Nested (--not-main) workspace runs must not continue silently.
+            if (configHelper.ConfigFileExists && !configHelper.IsConfigFileValid) {
+                var fallbackHint = PathHelper.IsMainWorkspace
+                    ? " - falling back to default settings"
+                    : "";
+                AnsiConsole.MarkupLine(
+                    $"[red]Config file is invalid{fallbackHint}.[/] - [orange3]Append '--debug' to show more details[/]");
+
+                if (showException) {
+                    try {
+                        configHelper.ReadConfigFile(true);
+                    } catch (Exception e) {
+                        AnsiConsole.WriteException(e);
+                    }
+                }
+
+                if (!PathHelper.IsMainWorkspace) {
+                    Environment.Exit(1);
+                }
+            }
             
             if (environmentHelper.IsProgramHeaderDisabled())
             {
@@ -303,16 +332,10 @@ namespace WebDev.Tool
             
             if (!configHelper.ConfigFileExists) {
                 AnsiConsole.MarkupLine("[orange3]No config file found - falling back to default settings[/]");
-            } else if(!configHelper.IsConfigFileValid) {
-                AnsiConsole.MarkupLine("[red]Config file is invalid - falling back to default settings[/] - [orange3]Append '--debug' to show more details[/]");
+            }
 
-                if (showException) {
-                    try {
-                        configHelper.ReadConfigFile(true);
-                    } catch (Exception e) {
-                        AnsiConsole.WriteException(e);
-                    }
-                }
+            if (Environment.Version.Major == 9) {
+                AnsiConsole.MarkupLine("[yellow]Deprecated: Running on .NET 9. Starting with WebDev 0.5, .NET 10 will be required.[/]");
             }
 
             AnsiConsole.MarkupLine("WebDev CLI is a tool to manage your local web development environment. Visit [link]https://derroylo.github.io/[/] for more information.");
@@ -320,7 +343,7 @@ namespace WebDev.Tool
 
         private static void AddAdminCommandBranch(IConfigurator<CommandSettings> branch, Dictionary<string, CustomBranch> additionalCommands)
         {
-            branch.SetDescription("Commands for the admin interface");
+            branch.SetDescription("Commands for the admin interface (WebInterface will be replaced with a TUI in 0.5)");
 
             branch.AddCommand<AdminStartCommand>("start")
                 .WithDescription("Starts the admin interface");
@@ -364,7 +387,8 @@ namespace WebDev.Tool
                 foreach (CustomCommand cmd in customBranch.Commands) {
                     branch.AddCommand<ShellFileCommand>(cmd.Command)
                         .WithData(cmd)
-                        .WithDescription(cmd.Description);
+                        .WithDescription(cmd.Description)
+                        .RunOnlyInEnvironment(cmd.Env);
                 }
             }
         }
@@ -381,7 +405,8 @@ namespace WebDev.Tool
                 foreach (CustomCommand cmd in customBranch.Commands) {
                     branch.AddCommand<ShellFileCommand>(cmd.Command)
                         .WithData(cmd)
-                        .WithDescription(cmd.Description);
+                        .WithDescription(cmd.Description)
+                        .RunOnlyInEnvironment(cmd.Env);
                 }
             }
         }
@@ -423,7 +448,8 @@ namespace WebDev.Tool
                 foreach (CustomCommand cmd in customBranch.Commands) {
                     branch.AddCommand<ShellFileCommand>(cmd.Command)
                         .WithData(cmd)
-                        .WithDescription(cmd.Description);
+                        .WithDescription(cmd.Description)
+                        .RunOnlyInEnvironment(cmd.Env);
                 }
             }
         }
@@ -452,7 +478,8 @@ namespace WebDev.Tool
                 foreach (CustomCommand cmd in customBranch.Commands) {
                     branch.AddCommand<ShellFileCommand>(cmd.Command)
                         .WithData(cmd)
-                        .WithDescription(cmd.Description);
+                        .WithDescription(cmd.Description)
+                        .RunOnlyInEnvironment(cmd.Env);
                 }
             }
         }
@@ -472,7 +499,8 @@ namespace WebDev.Tool
                 foreach (CustomCommand cmd in customBranch.Commands) {
                     branch.AddCommand<ShellFileCommand>(cmd.Command)
                         .WithData(cmd)
-                        .WithDescription(cmd.Description);
+                        .WithDescription(cmd.Description)
+                        .RunOnlyInEnvironment(cmd.Env);
                 }
             }
         }
@@ -494,7 +522,8 @@ namespace WebDev.Tool
                 foreach (CustomCommand cmd in customBranch.Commands) {
                     branch.AddCommand<ShellFileCommand>(cmd.Command)
                         .WithData(cmd)
-                        .WithDescription(cmd.Description);
+                        .WithDescription(cmd.Description)
+                        .RunOnlyInEnvironment(cmd.Env);
                 }
             }
         }
@@ -517,7 +546,8 @@ namespace WebDev.Tool
                 foreach (CustomCommand cmd in customBranch.Commands) {
                     branch.AddCommand<ShellFileCommand>(cmd.Command)
                         .WithData(cmd)
-                        .WithDescription(cmd.Description);
+                        .WithDescription(cmd.Description)
+                        .RunOnlyInEnvironment(cmd.Env);
                 }
             }
         }
@@ -541,7 +571,8 @@ namespace WebDev.Tool
                 foreach (CustomCommand cmd in customBranch.Commands) {
                     branch.AddCommand<ShellFileCommand>(cmd.Command)
                         .WithData(cmd)
-                        .WithDescription(cmd.Description);
+                        .WithDescription(cmd.Description)
+                        .RunOnlyInEnvironment(cmd.Env);
                 }
             }
         }
@@ -567,7 +598,8 @@ namespace WebDev.Tool
                 foreach (CustomCommand cmd in customBranch.Commands) {
                     branch.AddCommand<ShellFileCommand>(cmd.Command)
                         .WithData(cmd)
-                        .WithDescription(cmd.Description);
+                        .WithDescription(cmd.Description)
+                        .RunOnlyInEnvironment(cmd.Env);
                 }
             }
         }
@@ -588,7 +620,8 @@ namespace WebDev.Tool
                 foreach (CustomCommand cmd in customBranch.Commands) {
                     branch.AddCommand<ShellFileCommand>(cmd.Command)
                         .WithData(cmd)
-                        .WithDescription(cmd.Description);
+                        .WithDescription(cmd.Description)
+                        .RunOnlyInEnvironment(cmd.Env);
                 }
             }
         }
@@ -613,7 +646,8 @@ namespace WebDev.Tool
                 foreach (CustomCommand cmd in customBranch.Commands) {
                     branch.AddCommand<ShellFileCommand>(cmd.Command)
                         .WithData(cmd)
-                        .WithDescription(cmd.Description);
+                        .WithDescription(cmd.Description)
+                        .RunOnlyInEnvironment(cmd.Env);
                 }
             }
         }

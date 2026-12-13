@@ -9,4 +9,5 @@ public interface IDockerHelper
     void StopContainer(string name);
     string GetProjectName();
     bool ValidateComposeProjectConfig();
+    string GetRunningServiceContainerId(string serviceName);
 }

@@ -92,12 +92,14 @@ namespace WebDev.Tool.Helper.Internal
             string description = string.Empty;
             string branch = string.Empty;
             string branchDescription = string.Empty;
+            string env = string.Empty;
             List<string> args = new();
 
             string commandPattern =  @"\# webDevCommand: ([a-zA-Z0-9-_]+)";
             string descriptionPattern =  @"\# webDevDescription: ([a-zA-Z0-9-_ ,]+)";
             string branchPattern =  @"\# webDevBranch: ([a-zA-Z0-9-_]+)";
             string branchDescriptionPattern =  @"\# webDevBranchDescription: ([a-zA-Z0-9-_ ,]+)";
+            string envPattern =  @"\# webDevEnv: ([a-zA-Z0-9-_]+)";
             string argsPattern =  @"\# webDevArgument: ([a-zA-Z0-9-_ ,]+)";
 
             Regex commandRegex = new(commandPattern);
@@ -105,6 +107,7 @@ namespace WebDev.Tool.Helper.Internal
             Regex branchRegex = new(branchPattern);
             Regex branchDescriptionRegex = new(branchDescriptionPattern);
             Regex argsRegex = new(argsPattern);
+            Regex envRegex = new(envPattern);
 
             foreach (string line in lines) {
                 if (commandRegex.IsMatch(line)) {
@@ -135,9 +138,14 @@ namespace WebDev.Tool.Helper.Internal
                     Match match = argsRegex.Match(line);
                     args.Add(match.Groups[1].Value);
                 }
+
+                if (envRegex.IsMatch(line)) {
+                    Match match = envRegex.Match(line);
+                    env = match.Groups[1].Value;
+                }
             }
 
-            return command != string.Empty ? new ShellScriptSettings(command, description, branch, branchDescription, args) : null;
+            return command != string.Empty ? new ShellScriptSettings(command, description, branch, branchDescription, args, env) : null;
         }
     }
 }
