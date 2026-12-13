@@ -9,8 +9,30 @@ set +m
 SCRIPT=$(readlink -f "$0")
 SCRIPTPATH=$(dirname "$SCRIPT")
 
-# Directory where webdev is located
-WEBDEVDIR=$SCRIPTPATH
+# Root directory where webdev (stable) and shared folders (certs, secrets) are located
+ROOTDIR=$SCRIPTPATH
+export WEBDEV_ROOT_DIR="$ROOTDIR"
+
+# Check if .webdev-beta exists in the current directory or any parent directory
+find_beta_marker() {
+    local dir="$PWD"
+    while [ "$dir" != "/" ] && [ -n "$dir" ]; do
+        if [ -f "$dir/.webdev-beta" ]; then
+            return 0
+        fi
+        dir=$(dirname "$dir")
+    done
+    [ -f "/.webdev-beta" ]
+}
+
+BETA_DIR="$ROOTDIR/channel/beta"
+if find_beta_marker && { [ -f "$BETA_DIR/webdev-tool.dll" ] || [ -f "$BETA_DIR/webdev-tool" ]; }; then
+    WEBDEVDIR="$BETA_DIR"
+    export WEBDEV_CHANNEL="beta"
+else
+    WEBDEVDIR="$ROOTDIR"
+    export WEBDEV_CHANNEL="stable"
+fi
 
 # Helper to run either the DLL via dotnet or the single-file binary
 run_webdev() {
@@ -24,18 +46,26 @@ run_webdev() {
 # run the application and pass all arguments to it
 run_webdev "$@"
 
-# Check if the update folder exists
-if [ -d "$WEBDEVDIR/update" ]; then
-    cd $WEBDEVDIR
+# Helper to apply a pending update in a given directory
+apply_update() {
+    local target_dir="$1"
+    if [ -d "$target_dir/update" ]; then
+        (
+            cd "$target_dir" || exit 1
+            # Move all files from the update folder to the target one and remove it afterwards
+            rsync -a --exclude='certs/' --exclude='secrets/' update/* .
+            rm -rf update
+            if [ -f "webdev.sh" ]; then
+                chmod +x webdev.sh
+            fi
+        )
+    fi
+}
 
-    # Move all files from the update folder to the current one and remove it afterwards
-    rsync -a --exclude='certs/' --exclude='secrets/' update/* .
-
-    # Remove the update folder
-    rm -rf update
-
-    # Set execution rights for the shell script
-    chmod +x webdev.sh
+# Apply pending updates for the active channel and beta channel (e.g. after `webdev update --beta`)
+apply_update "$WEBDEVDIR"
+if [ "$WEBDEVDIR" != "$BETA_DIR" ]; then
+    apply_update "$BETA_DIR"
 fi
 
 # Check if we want to start services

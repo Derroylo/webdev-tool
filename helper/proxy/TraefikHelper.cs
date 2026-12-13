@@ -136,7 +136,7 @@ public class TraefikHelper(IPathHelper _pathHelper, IEnvironmentHelper _environm
         return true;
     }
 
-    private string GetRootCaDir() => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "certs");
+    private string GetRootCaDir() => Path.Combine(_pathHelper.GetRootDirectory(), "certs");
 
     private string GetCertificateDir()
     {

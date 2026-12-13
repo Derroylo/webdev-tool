@@ -11,6 +11,17 @@ public class PathHelper : IPathHelper
     {
         return insideContainer ? GetWorkspacePathInsideContainer() : GetWorkspacePathHost();
     }
+
+    public string GetRootDirectory()
+    {
+        var rootDir = Environment.GetEnvironmentVariable("WEBDEV_ROOT_DIR");
+        if (!string.IsNullOrEmpty(rootDir))
+        {
+            return rootDir;
+        }
+
+        return AppDomain.CurrentDomain.BaseDirectory;
+    }
     
     private string GetWorkspacePathInsideContainer()
     {

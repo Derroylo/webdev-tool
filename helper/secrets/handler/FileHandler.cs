@@ -11,7 +11,7 @@ internal class FileHandler(IPathHelper _pathHelper, ITranslationHelper _translat
 {
     public bool IsCorrectlyConfigured()
     {
-        var secretDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "secrets");
+        var secretDir = Path.Combine(_pathHelper.GetRootDirectory(), "secrets");
 
         if (!Directory.Exists(secretDir))
         {
@@ -29,7 +29,7 @@ internal class FileHandler(IPathHelper _pathHelper, ITranslationHelper _translat
 
     public string HandleLoadSecret(string secretName, SecretConfiguration secret, bool showMessages)
     {
-        var secretDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "secrets");
+        var secretDir = Path.Combine(_pathHelper.GetRootDirectory(), "secrets");
         var sourcePath = Path.Combine(secretDir, secret.Source.Group);
 
         if (!Directory.Exists(sourcePath))

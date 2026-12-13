@@ -4,8 +4,6 @@ namespace WebDev.Tool.Helper.Internal.Config.Sections
 {
     public class GeneralConfig(IPathHelper _pathHelper, IEnvironmentHelper _environmentHelper): ConfigHelper(_pathHelper, _environmentHelper)
     {
-        public bool AllowPreReleases => appConfig.Config.AllowPreReleases;
-        
         public ProxyConfiguration Proxy => appConfig.Config.Proxy;
 
         public string WorkspaceFolder
