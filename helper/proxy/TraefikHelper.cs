@@ -169,9 +169,13 @@ public class TraefikHelper(IPathHelper _pathHelper, IEnvironmentHelper _environm
         if (!File.Exists(Path.Combine(certificateDir, $"_wildcard.{_generalConfig.Proxy.SubDomain}.{_generalConfig.Proxy.Domain}.pem")) ||
             !File.Exists(Path.Combine(certificateDir, $"_wildcard.{_generalConfig.Proxy.SubDomain}.{_generalConfig.Proxy.Domain}-key.pem")))
         {
-            // Run mkcert in a container to generate certs
+            var domain = $"{_generalConfig.Proxy.SubDomain}.{_generalConfig.Proxy.Domain}";
+            var certFileName = $"_wildcard.{domain}.pem";
+            var keyFileName = $"_wildcard.{domain}-key.pem";
+
+            // Run mkcert in a container to generate certs (wildcard + apex domain)
             var dockerCmd = $@"
-                docker run --rm --user 1000:1000 -e CAROOT=/tmp/mkcert -v {rootCaDir}:/tmp/mkcert -v {certificateDir}:/certs -w /certs alpine/mkcert ""*.{_generalConfig.Proxy.SubDomain}.{_generalConfig.Proxy.Domain}""
+                docker run --rm --user 1000:1000 -e CAROOT=/tmp/mkcert -v {rootCaDir}:/tmp/mkcert -v {certificateDir}:/certs -w /certs alpine/mkcert -cert-file ""{certFileName}"" -key-file ""{keyFileName}"" ""*.{domain}"" ""{domain}""
             ";
             
             _execCommand.Exec(dockerCmd);
