@@ -13,15 +13,201 @@ using YamlDotNet.Serialization.NamingConventions;
 
 namespace WebDev.Tool.Helper.Proxy;
 
-public class TraefikHelper(IPathHelper _pathHelper, IEnvironmentHelper _environmentHelper, GeneralConfig _generalConfig, WorkspacesConfig _workspacesConfig, ServicesConfig _servicesConfig, ExecCommand _execCommand) : ITraefikHelper
+public class TraefikHelper(
+    IPathHelper _pathHelper,
+    IEnvironmentHelper _environmentHelper,
+    GeneralConfig _generalConfig,
+    WorkspacesConfig _workspacesConfig,
+    ServicesConfig _servicesConfig,
+    IDockerHelper _dockerHelper,
+    IDockerComposeHelper _dockerComposeHelper,
+    ExecCommand _execCommand) : ITraefikHelper
 {
+    private const string GlobalProxyContainerName = "webdev-proxy";
+    private const string GlobalProxyNetworkName = "webdev-proxy";
+
+    private string GetGlobalTraefikDir() => Path.Combine(_pathHelper.GetRootDirectory(), "traefik");
+    private string GetGlobalTraefikDynamicDir() => Path.Combine(GetGlobalTraefikDir(), "dynamic");
+    private string GetGlobalTraefikCertsDir() => Path.Combine(GetGlobalTraefikDir(), "certs");
+
+    public bool UsesGlobalTraefik()
+    {
+        var composeFile = _dockerComposeHelper.GetFile();
+        if (!File.Exists(composeFile))
+        {
+            return false;
+        }
+
+        try
+        {
+            var services = _dockerComposeHelper.GetServices(composeFile);
+            return !services.ContainsKey("traefik");
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void EnsureGlobalProxyNetwork(bool debug = false)
+    {
+        var existing = _execCommand.Exec($"docker network ls -q -f name=^{GlobalProxyNetworkName}$").Trim();
+        if (string.IsNullOrEmpty(existing))
+        {
+            if (debug)
+            {
+                AnsiConsole.MarkupLine($"[blue]Creating Docker network '{GlobalProxyNetworkName}'...[/]");
+            }
+            _execCommand.Exec($"docker network create {GlobalProxyNetworkName}");
+        }
+    }
+
+    public bool EnsureGlobalTraefikRunning(bool debug = false)
+    {
+        if (_environmentHelper.IsRunningInDevContainer())
+        {
+            return true;
+        }
+
+        EnsureGlobalProxyNetwork(debug);
+
+        var traefikDir = GetGlobalTraefikDir();
+        var dynamicDir = GetGlobalTraefikDynamicDir();
+        var certsDir = GetGlobalTraefikCertsDir();
+
+        Directory.CreateDirectory(traefikDir);
+        Directory.CreateDirectory(dynamicDir);
+        Directory.CreateDirectory(certsDir);
+
+        var staticConfigPath = Path.Combine(traefikDir, "traefik.yml");
+        if (!File.Exists(staticConfigPath))
+        {
+            var staticConfig = """
+global:
+  sendAnonymousUsage: false
+
+api:
+  dashboard: true
+  insecure: true
+
+providers:
+  file:
+    directory: /etc/traefik/dynamic
+    watch: true
+
+log:
+  level: INFO
+  format: common
+
+entryPoints:
+  http:
+    address: ":80"
+    http:
+      redirections:
+        entryPoint:
+          to: https
+          scheme: https
+  https:
+    address: ":443"
+""";
+            File.WriteAllText(staticConfigPath, staticConfig);
+        }
+
+        var runningId = _execCommand.Exec($"docker ps -q -f status=running -f name=^/{GlobalProxyContainerName}$").Trim();
+        if (!string.IsNullOrEmpty(runningId))
+        {
+            return true;
+        }
+
+        var existingId = _execCommand.Exec($"docker ps -aq -f name=^/{GlobalProxyContainerName}$").Trim();
+        if (!string.IsNullOrEmpty(existingId))
+        {
+            if (debug)
+            {
+                AnsiConsole.MarkupLine($"[blue]Starting existing global Traefik container '{GlobalProxyContainerName}'...[/]");
+            }
+            _execCommand.Exec($"docker start {GlobalProxyContainerName}");
+            return true;
+        }
+
+        if (debug)
+        {
+            AnsiConsole.MarkupLine($"[blue]Starting global Traefik container '{GlobalProxyContainerName}'...[/]");
+        }
+
+        var runCmd = $"docker run -d --name {GlobalProxyContainerName} --restart unless-stopped " +
+                     $"--network {GlobalProxyNetworkName} " +
+                     $"-p 80:80 -p 443:443 -p 8083:8080 " +
+                     $"-v /var/run/docker.sock:/var/run/docker.sock:ro " +
+                     $"-v \"{staticConfigPath}:/etc/traefik/traefik.yml:ro\" " +
+                     $"-v \"{dynamicDir}:/etc/traefik/dynamic:ro\" " +
+                     $"-v \"{certsDir}:/etc/certs:ro\" " +
+                     $"traefik:latest";
+
+        _execCommand.Exec(runCmd);
+        return true;
+    }
+
+    public bool StopGlobalTraefik(bool debug = false)
+    {
+        if (_environmentHelper.IsRunningInDevContainer())
+        {
+            return true;
+        }
+
+        var runningId = _execCommand.Exec($"docker ps -q -f status=running -f name=^/{GlobalProxyContainerName}$").Trim();
+        if (string.IsNullOrEmpty(runningId))
+        {
+            return true;
+        }
+
+        AnsiConsole.MarkupLine($"[yellow]Stopping global Traefik container '{GlobalProxyContainerName}' because this project uses its own Traefik container...[/]");
+        var (exitCode, output) = _execCommand.ExecWithExitCode($"docker stop {GlobalProxyContainerName}");
+        if (exitCode != 0)
+        {
+            AnsiConsole.MarkupLine($"[red]Failed to stop global Traefik container '{GlobalProxyContainerName}': {Markup.Escape(output)}[/]");
+            return false;
+        }
+
+        if (debug)
+        {
+            AnsiConsole.MarkupLine($"[green]Stopped global Traefik container '{GlobalProxyContainerName}'.[/]");
+        }
+
+        return true;
+    }
+
+    public void RemoveProjectTraefikConfig(string projectName, bool debug = false)
+    {
+        if (string.IsNullOrWhiteSpace(projectName))
+        {
+            return;
+        }
+
+        var configFile = Path.Combine(GetGlobalTraefikDynamicDir(), $"{projectName}.yml");
+        if (File.Exists(configFile))
+        {
+            File.Delete(configFile);
+            if (debug)
+            {
+                AnsiConsole.MarkupLine($"[yellow]Removed global Traefik config for project '{Markup.Escape(projectName)}'[/]");
+            }
+        }
+    }
+
     public bool CreateTraefikConfig(bool debug = false)
     {
-        var workspacePath = _pathHelper.GetWorkspacePath(_environmentHelper.IsRunningInDevContainer());
+        var usesGlobal = UsesGlobalTraefik();
+        var projectName = usesGlobal ? _dockerHelper.GetProjectName() : null;
+
+        if (usesGlobal)
+        {
+            EnsureGlobalTraefikRunning(debug);
+        }
 
         // Create the certificates and the devcontainer route config
-        var certConfig = CreateTraefikCertificates(debug);
-        var routerConfig = CreateContainerRouteConfig(debug);
+        var certConfig = CreateTraefikCertificates(usesGlobal, debug);
+        var routerConfig = CreateContainerRouteConfig(projectName, debug);
 
         // Serialize the traefik config
         var serializer = new SerializerBuilder()
@@ -29,13 +215,30 @@ public class TraefikHelper(IPathHelper _pathHelper, IEnvironmentHelper _environm
             .Build();
         var traefikDynamicConfig = new Dictionary<string, object> { { "tls", certConfig }, { "http", routerConfig } };
         var outputYaml = serializer.Serialize(traefikDynamicConfig);
-        
-        File.WriteAllText(Path.Combine(workspacePath, ".devcontainer", "traefik", "config", "dynamic.yml"), outputYaml);
+
+        string outputPath;
+        if (usesGlobal)
+        {
+            Directory.CreateDirectory(GetGlobalTraefikDynamicDir());
+            outputPath = Path.Combine(GetGlobalTraefikDynamicDir(), $"{projectName}.yml");
+        }
+        else
+        {
+            var workspacePath = _pathHelper.GetWorkspacePath(_environmentHelper.IsRunningInDevContainer());
+            outputPath = Path.Combine(workspacePath, ".devcontainer", "traefik", "config", "dynamic.yml");
+            var outputDir = Path.GetDirectoryName(outputPath);
+            if (!string.IsNullOrEmpty(outputDir))
+            {
+                Directory.CreateDirectory(outputDir);
+            }
+        }
+
+        File.WriteAllText(outputPath, outputYaml);
 
         return true;
     }
 
-    private Dictionary<string, object> CreateContainerRouteConfig(bool debug = false)
+    private Dictionary<string, object> CreateContainerRouteConfig(string projectName = null, bool debug = false)
     {
         var services = _servicesConfig.Services;
         var routerConfig = new Dictionary<string, object> { { "routers", new Dictionary<string, dynamic>() }, { "services", new Dictionary<string, dynamic>() } };
@@ -52,7 +255,12 @@ public class TraefikHelper(IPathHelper _pathHelper, IEnvironmentHelper _environm
                 continue;
             }
 
-            CreateServiceRouteConfig(ref routerConfig, service, false, debug);
+            if (!string.IsNullOrEmpty(projectName) && string.Equals(service.Key, "traefik", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            CreateServiceRouteConfig(ref routerConfig, service, false, projectName, debug);
         }
 
         // Add the devcontainer route config
@@ -66,18 +274,21 @@ public class TraefikHelper(IPathHelper _pathHelper, IEnvironmentHelper _environm
             SubDomain = _generalConfig.Proxy.SubDomain
         };
 
-        CreateServiceRouteConfig(ref routerConfig, new KeyValuePair<string, ServiceEntryConfiguration>("devcontainer", devcontainerService), true, debug);
+        CreateServiceRouteConfig(ref routerConfig, new KeyValuePair<string, ServiceEntryConfiguration>("devcontainer", devcontainerService), true, projectName, debug);
         
         return routerConfig;
     }
 
-    private bool CreateServiceRouteConfig(ref Dictionary<string, dynamic> routerConfig, KeyValuePair<string, ServiceEntryConfiguration> service, bool isDevContainer = false, bool debug = false)
+    private bool CreateServiceRouteConfig(ref Dictionary<string, dynamic> routerConfig, KeyValuePair<string, ServiceEntryConfiguration> service, bool isDevContainer = false, string projectName = null, bool debug = false)
     {
         var domain = _generalConfig.Proxy.Domain;
         var globalSubDomain = _generalConfig.Proxy.SubDomain;
         var serviceName = service.Key;
         var subDomain = service.Value.SubDomain;
         var port = service.Value.Port;
+        var isGlobal = !string.IsNullOrEmpty(projectName);
+        var routeKey = isGlobal ? $"{projectName}-{serviceName}" : serviceName;
+        var targetHost = isGlobal ? $"{projectName}-{serviceName}" : serviceName;
         
         if (subDomain == "" || port == 0)
         {
@@ -91,19 +302,23 @@ public class TraefikHelper(IPathHelper _pathHelper, IEnvironmentHelper _environm
         
         if (debug)
         {
-            AnsiConsole.MarkupLine($"[green]Adding traefik config for {serviceName}[/]");
+            AnsiConsole.MarkupLine($"[green]Adding traefik config for {routeKey}[/]");
         }
 
         string rule;
         
         if (!isDevContainer)
         {
-            rule = $"Host(`{subDomain}.{globalSubDomain}.{domain}`) || Host(`{subDomain}.{domain}`)";
+            rule = isGlobal
+                ? $"Host(`{subDomain}.{globalSubDomain}.{domain}`)"
+                : $"Host(`{subDomain}.{globalSubDomain}.{domain}`) || Host(`{subDomain}.{domain}`)";
         }
         else
         {
             // Add the global subdomain and the www subdomain
-            rule = $"Host(`{globalSubDomain}.{domain}`) || Host(`www.{globalSubDomain}.{domain}`) || Host(`devcontainer.dev.localhost`) || Host(`www.devcontainer.dev.localhost`)";
+            rule = isGlobal
+                ? $"Host(`{globalSubDomain}.{domain}`) || Host(`www.{globalSubDomain}.{domain}`)"
+                : $"Host(`{globalSubDomain}.{domain}`) || Host(`www.{globalSubDomain}.{domain}`) || Host(`devcontainer.dev.localhost`) || Host(`www.devcontainer.dev.localhost`)";
 
             // Add the workspaces subdomains
             if (_workspacesConfig.Workspaces.Count > 0)
@@ -120,17 +335,17 @@ public class TraefikHelper(IPathHelper _pathHelper, IEnvironmentHelper _environm
             }
         }
         
-        routerConfig["routers"][serviceName] = new Dictionary<string, dynamic>
+        routerConfig["routers"][routeKey] = new Dictionary<string, dynamic>
         {
             { "rule", rule },
             { "entrypoints", "https" },
             { "tls", true },
-            { "service", $"{serviceName}" }
+            { "service", routeKey }
         };
 
-        routerConfig["services"][serviceName] = new Dictionary<string, object>
+        routerConfig["services"][routeKey] = new Dictionary<string, object>
         {
-            { "loadBalancer", new Dictionary<string, object> { { "servers", new List<object> { new Dictionary<string, object> { { "url", $"http://{serviceName}:{port}" } } } } } },
+            { "loadBalancer", new Dictionary<string, object> { { "servers", new List<object> { new Dictionary<string, object> { { "url", $"http://{targetHost}:{port}" } } } } } },
         };
 
         return true;
@@ -140,6 +355,11 @@ public class TraefikHelper(IPathHelper _pathHelper, IEnvironmentHelper _environm
 
     private string GetCertificateDir()
     {
+        if (UsesGlobalTraefik())
+        {
+            return GetGlobalTraefikCertsDir();
+        }
+
         var workspacePath = _pathHelper.GetWorkspacePath(_environmentHelper.IsRunningInDevContainer());
         return Path.Combine(workspacePath, ".devcontainer", "traefik", "certs");
     }
@@ -213,7 +433,8 @@ public class TraefikHelper(IPathHelper _pathHelper, IEnvironmentHelper _environm
 
     private bool InstallRootCaInWindowsStore(string rootCaCertPath, bool debug, out string windowsPath)
     {
-        windowsPath = _execCommand.Exec($"wslpath -w \"{rootCaCertPath}\"").Trim();
+        var (wslPathExitCode, wslPathOutput) = _execCommand.ExecWithExitCode($"wslpath -w \"{rootCaCertPath}\"");
+        windowsPath = wslPathExitCode == 0 ? wslPathOutput.Trim() : string.Empty;
 
         if (string.IsNullOrEmpty(windowsPath))
         {
@@ -224,14 +445,15 @@ public class TraefikHelper(IPathHelper _pathHelper, IEnvironmentHelper _environm
         AnsiConsole.MarkupLine("[blue]Installing root CA certificate into the Windows CurrentUser Root store...[/]");
         AnsiConsole.MarkupLine("[grey]If Windows shows a security warning dialog, click Yes to trust the certificate.[/]");
 
+        var escapedWindowsPath = windowsPath.Replace("'", "'\\''");
         string installCmd;
         if (!string.IsNullOrWhiteSpace(_execCommand.Exec("command -v certutil.exe")))
         {
-            installCmd = $"certutil.exe -addstore -user Root \"{windowsPath}\"";
+            installCmd = $"certutil.exe -addstore -user Root '{escapedWindowsPath}'";
         }
         else
         {
-            installCmd = $"powershell.exe -NoProfile -Command \"Import-Certificate -FilePath '{windowsPath}' -CertStoreLocation Cert:\\CurrentUser\\Root\"";
+            installCmd = $"powershell.exe -NoProfile -Command 'Import-Certificate -FilePath \"{escapedWindowsPath}\" -CertStoreLocation Cert:\\CurrentUser\\Root'";
         }
 
         var output = _execCommand.Exec($"{installCmd}; echo \"EXIT_CODE:$?\"");
@@ -439,7 +661,7 @@ public class TraefikHelper(IPathHelper _pathHelper, IEnvironmentHelper _environm
         }
     }
 
-    private Dictionary<string, object> CreateTraefikCertificates(bool debug = false)
+    private Dictionary<string, object> CreateTraefikCertificates(bool usesGlobal, bool debug = false)
     {
         var certificateDir = GetCertificateDir();
         var rootCaDir = GetRootCaDir();
@@ -481,11 +703,14 @@ public class TraefikHelper(IPathHelper _pathHelper, IEnvironmentHelper _environm
 
         var traefikConfig = new Dictionary<string, object>();
 
-        // Update the traefik configuration to use the new certificates
-        traefikConfig["stores"] = new Dictionary<string, object>
+        // Only set default store for legacy per-project Traefik; in global Traefik SNI picks the matching cert per project
+        if (!usesGlobal)
         {
-            { "default", new Dictionary<string, object> { { "defaultCertificate", new Dictionary<string, string> { { "certFile", Path.Combine("/etc/certs/", $"_wildcard.{_generalConfig.Proxy.SubDomain}.{_generalConfig.Proxy.Domain}.pem") }, { "keyFile", Path.Combine("/etc/certs/", $"_wildcard.{_generalConfig.Proxy.SubDomain}.{_generalConfig.Proxy.Domain}-key.pem") } } } } }
-        };
+            traefikConfig["stores"] = new Dictionary<string, object>
+            {
+                { "default", new Dictionary<string, object> { { "defaultCertificate", new Dictionary<string, string> { { "certFile", Path.Combine("/etc/certs/", $"_wildcard.{_generalConfig.Proxy.SubDomain}.{_generalConfig.Proxy.Domain}.pem") }, { "keyFile", Path.Combine("/etc/certs/", $"_wildcard.{_generalConfig.Proxy.SubDomain}.{_generalConfig.Proxy.Domain}-key.pem") } } } } }
+            };
+        }
         
         traefikConfig["certificates"] = new List<Dictionary<string, string>>
         {

@@ -167,21 +167,24 @@ namespace WebDev.Tool.Helper.Docker
 
             var errors = new List<string>();
 
-            // Check if any service still defines a manual container_name
+            // Check if any service defines a container_name using COMPOSE_PROJECT_NAME
             if (dockerCompose.TryGetValue("services", out var servicesObj) && servicesObj is Dictionary<object, object> services)
             {
-                var servicesWithContainerName = new List<string>();
+                var servicesWithComposeProjectName = new List<string>();
                 foreach (var service in services)
                 {
-                    if (service.Value is Dictionary<object, object> serviceConfig && serviceConfig.ContainsKey("container_name"))
+                    if (service.Value is Dictionary<object, object> serviceConfig &&
+                        serviceConfig.TryGetValue("container_name", out var containerNameObj) &&
+                        containerNameObj != null &&
+                        Regex.IsMatch(containerNameObj.ToString() ?? string.Empty, @"\$\{?COMPOSE_PROJECT_NAME\b"))
                     {
-                        servicesWithContainerName.Add(service.Key.ToString());
+                        servicesWithComposeProjectName.Add(service.Key.ToString());
                     }
                 }
 
-                if (servicesWithContainerName.Count > 0)
+                if (servicesWithComposeProjectName.Count > 0)
                 {
-                    errors.Add($"Manual 'container_name' is still defined in .devcontainer/docker-compose.yml for service(s): {string.Join(", ", servicesWithContainerName)}. Remove 'container_name' when using top-level 'name'.");
+                    errors.Add($"'container_name' in .devcontainer/docker-compose.yml still references 'COMPOSE_PROJECT_NAME' for service(s): {string.Join(", ", servicesWithComposeProjectName)}. Use a custom name or remove 'container_name' when using top-level 'name'.");
                 }
             }
 

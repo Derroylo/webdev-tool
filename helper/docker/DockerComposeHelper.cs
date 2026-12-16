@@ -1,6 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Text.RegularExpressions;
+using Spectre.Console;
 using WebDev.Tool.Helper.Internal.Config.Sections;
 using WebDev.Tool.Helper.Internal;
 using YamlDotNet.Serialization.NamingConventions;
@@ -76,6 +80,112 @@ namespace WebDev.Tool.Helper.Docker
             }
 
             return true;
+        }
+
+        public string ResolveComposePorts(string composeFile)
+        {
+            if (!File.Exists(composeFile))
+            {
+                return null;
+            }
+
+            var content = File.ReadAllText(composeFile);
+            var matches = Regex.Matches(content, @"\$\{(WEBDEV_[A-Z0-9_]+_PORT):-(\d+)\}");
+            if (matches.Count == 0)
+            {
+                return null;
+            }
+
+            var usedPorts = GetDockerPublishedPorts();
+            var envLines = new List<string>();
+            var seenVars = new HashSet<string>(StringComparer.Ordinal);
+
+            foreach (Match match in matches)
+            {
+                var varName = match.Groups[1].Value;
+                if (!seenVars.Add(varName))
+                {
+                    continue;
+                }
+
+                if (!int.TryParse(match.Groups[2].Value, out var defaultPort))
+                {
+                    continue;
+                }
+
+                var assignedPort = FindFreePort(defaultPort, usedPorts);
+                usedPorts.Add(assignedPort);
+                envLines.Add($"{varName}={assignedPort}");
+
+                if (assignedPort != defaultPort)
+                {
+                    AnsiConsole.MarkupLine($"[yellow]Port {defaultPort} is already in use -> using port [bold]{assignedPort}[/] for {Markup.Escape(varName)}[/]");
+                }
+            }
+
+            if (envLines.Count == 0)
+            {
+                return null;
+            }
+
+            var composeDir = Path.GetDirectoryName(composeFile) ?? Directory.GetCurrentDirectory();
+            var envFilePath = Path.Combine(composeDir, ".env.webdev");
+            File.WriteAllLines(envFilePath, envLines);
+
+            return envFilePath;
+        }
+
+        private HashSet<int> GetDockerPublishedPorts()
+        {
+            var ports = new HashSet<int>();
+            try
+            {
+                var output = _execCommand.Exec("docker ps --format \"{{.Ports}}\"");
+                foreach (Match match in Regex.Matches(output, @":(\d+)->"))
+                {
+                    if (int.TryParse(match.Groups[1].Value, out var port))
+                    {
+                        ports.Add(port);
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore if docker ps fails; TcpListener check still applies
+            }
+
+            return ports;
+        }
+
+        private static int FindFreePort(int startPort, HashSet<int> usedPorts)
+        {
+            var port = startPort;
+            while (port < 65535)
+            {
+                if (!usedPorts.Contains(port) && !IsHostPortInUse(port))
+                {
+                    return port;
+                }
+
+                port++;
+            }
+
+            return startPort;
+        }
+
+        private static bool IsHostPortInUse(int port)
+        {
+            try
+            {
+                var listener = new TcpListener(IPAddress.Loopback, port);
+                listener.Start();
+                listener.Stop();
+                return false;
+            }
+            catch (SocketException)
+            {
+                return true;
+            }
         }
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.IO;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -6,6 +7,8 @@ using WebDev.Tool.Helper;
 using WebDev.Tool.Helper.DevContainer;
 using WebDev.Tool.Helper.Docker;
 using WebDev.Tool.Helper.Internal;
+using WebDev.Tool.Helper.Migration;
+using WebDev.Tool.Helper.Proxy;
 
 namespace WebDev.Tool.Commands.Project;
 
@@ -13,11 +16,17 @@ public class StartProjectCommand(
     IDebugOutputHelper _debugOutputHelper,
     IDevContainerHelper _devContainerHelper,
     IDockerHelper _dockerHelper,
-    IPathHelper _pathHelper
+    IPathHelper _pathHelper,
+    IMigrationHelper _migrationHelper,
+    ITraefikHelper _traefikHelper
 ) : Command<StartProjectCommand.Settings>
 {
     public class Settings : LogCommandSettings
     {
+        [CommandOption("-p|--parallel")]
+        [Description("Start this project in parallel without stopping other running devcontainers")]
+        [DefaultValue(false)]
+        public bool Parallel { get; set; }
     }
 
     public override int Execute(CommandContext context, Settings settings)
@@ -62,6 +71,17 @@ public class StartProjectCommand(
             return 1;
         }
 
+        if (_migrationHelper.HasPendingMigrations())
+        {
+            AnsiConsole.MarkupLine("[yellow]Notice:[/] This project uses an older webdev configuration structure.");
+            AnsiConsole.MarkupLine("[red]Warning: After migrating, this project will only be compatible with webdev-tool version 0.4.2 and above.[/]");
+            var migrateConfirm = AnsiConsole.Confirm("Do you want to migrate the project and all workspaces to the new structure now?");
+            if (migrateConfirm)
+            {
+                _migrationHelper.RunMigrations(dryRun: false, debug: settings.Debug);
+            }
+        }
+
         if (!_dockerHelper.ValidateComposeProjectConfig())
         {
             return 1;
@@ -74,25 +94,48 @@ public class StartProjectCommand(
         if (runningContainers.Count > 0)
         {
             _debugOutputHelper.WriteWarningOutput("Found running devcontainers: " + string.Join(", ", runningContainers), this);
-            
-            AnsiConsole.MarkupLine("[yellow]Warning:[/] Found running devcontainers:");
-            foreach (var container in runningContainers)
+
+            if (settings.Parallel)
             {
-                AnsiConsole.MarkupLine($"  - {container}");
-            }
-            
-            var stopConfirm = AnsiConsole.Confirm("Do you want to stop these containers before continuing?");
-            if (stopConfirm)
-            {
-                foreach (var container in runningContainers)
-                {
-                    _dockerHelper.StopContainer(container);
-                }
-                AnsiConsole.MarkupLine("[green]Successfully stopped running devcontainers.[/]");
+                AnsiConsole.MarkupLine("[blue]Starting project in parallel alongside running devcontainers.[/]");
             }
             else
             {
-                AnsiConsole.MarkupLine("[red]Cannot start new devcontainer while others are running.[/]");
+                AnsiConsole.MarkupLine("[yellow]Warning:[/] Found running devcontainers:");
+                foreach (var container in runningContainers)
+                {
+                    AnsiConsole.MarkupLine($"  - {container}");
+                }
+
+                const string stopChoice = "Stop running containers and start this project";
+                const string parallelChoice = "Start this project in parallel (keep others running)";
+                const string cancelChoice = "Cancel";
+
+                var choice = AnsiConsole.Prompt(
+                    new SelectionPrompt<string>()
+                        .Title("How do you want to proceed?")
+                        .AddChoices(stopChoice, parallelChoice, cancelChoice));
+
+                if (choice == stopChoice)
+                {
+                    foreach (var container in runningContainers)
+                    {
+                        _dockerHelper.StopContainer(container);
+                    }
+                    AnsiConsole.MarkupLine("[green]Successfully stopped running devcontainers.[/]");
+                }
+                else if (choice == cancelChoice)
+                {
+                    AnsiConsole.MarkupLine("[red]Aborted starting devcontainer.[/]");
+                    return 1;
+                }
+            }
+        }
+
+        if (!_traefikHelper.UsesGlobalTraefik())
+        {
+            if (!_traefikHelper.StopGlobalTraefik(settings.Debug))
+            {
                 return 1;
             }
         }

@@ -56,7 +56,7 @@ apply_update() {
         (
             cd "$target_dir" || exit 1
             # Move all files from the update folder to the target one and remove it afterwards
-            rsync -a --exclude='certs/' --exclude='secrets/' update/* .
+            rsync -a --exclude='certs/' --exclude='secrets/' --exclude='traefik/' update/* .
             rm -rf update
             if [ -f "webdev.sh" ]; then
                 chmod +x webdev.sh
@@ -120,18 +120,29 @@ if [ -f "$WEBDEVDIR/.devcontainer_up" ]; then
 fi
 
 if [ -f "$WEBDEVDIR/.workspaces_start" ]; then
-    # Read the file $WEBDEVDIR/.workspaces_start and iterate over each line
-    while IFS= read -r line; do
+    mapfile -t WORKSPACE_START_LINES < "$WEBDEVDIR/.workspaces_start"
+    rm -f "$WEBDEVDIR/.workspaces_start"
+
+    for line in "${WORKSPACE_START_LINES[@]}"; do
         # Check if the line is not empty
         if [ -n "$line" ]; then
-            # Start the workspace
-            cd "$line" || continue
+            # Paths are relative to the directory where webdev was started
+            if [[ "$line" = /* ]]; then
+                workspace_dir="$line"
+            else
+                workspace_dir="$ORIG_DIR/$line"
+            fi
+
+            if ! cd "$workspace_dir"; then
+                echo "Workspace directory not found: $workspace_dir"
+                cd "$ORIG_DIR" || exit 1
+                continue
+            fi
+
             devcontainer up --workspace-folder .
             cd "$ORIG_DIR" || exit 1
         fi
-    done < "$WEBDEVDIR/.workspaces_start"
-  
-    rm "$WEBDEVDIR/.workspaces_start"
+    done
        
     # Show a summary of the project and workspaces to help user getting started
     WEBDEV_DISABLE_HEADER=1 run_webdev "info"
@@ -139,17 +150,17 @@ fi
 
 if [ -f "$WEBDEVDIR/.workspaces_tasks" ] && [[ ! "$@" == *"--not-main"* ]]; then   
     WORKSPACE_DIR=$(pwd)
+    mapfile -t WORKSPACE_TASK_LINES < "$WEBDEVDIR/.workspaces_tasks"
+    rm -f "$WEBDEVDIR/.workspaces_tasks"
     
-    while IFS= read -r line; do
+    for line in "${WORKSPACE_TASK_LINES[@]}"; do
         # Check if the line is not empty
         if [ -n "$line" ]; then
             # Execute the commands given in the variable
             eval "$line"
             cd "$WORKSPACE_DIR" || exit 1
         fi
-    done < "$WEBDEVDIR/.workspaces_tasks"
-  
-    rm "$WEBDEVDIR/.workspaces_tasks"
+    done
 fi
 
 # Check if we want to open a terminal in the devcontainer or a service container

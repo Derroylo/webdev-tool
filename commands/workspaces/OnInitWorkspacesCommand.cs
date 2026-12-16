@@ -51,13 +51,21 @@ internal class OnInitWorkspacesCommand(
             return 1;
         }
 
-        // Stop other devcontainers
-        var runningContainers = _dockerHelper.GetRunningDevContainers();
-        if (runningContainers.Count > 0)
+        // Stop other devcontainers and global Traefik only for legacy projects with their own per-project Traefik (ports 80/443)
+        if (!_traefikHelper.UsesGlobalTraefik())
         {
-            foreach (var container in runningContainers)
+            if (!_traefikHelper.StopGlobalTraefik(settings.Debug))
             {
-                _dockerHelper.StopContainer(container);
+                return 1;
+            }
+
+            var runningContainers = _dockerHelper.GetRunningDevContainers();
+            if (runningContainers.Count > 0)
+            {
+                foreach (var container in runningContainers)
+                {
+                    _dockerHelper.StopContainer(container);
+                }
             }
         }
         

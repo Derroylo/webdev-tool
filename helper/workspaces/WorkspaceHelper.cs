@@ -31,7 +31,9 @@ public class WorkspaceHelper(
             return false;
         }
 
-        _debugOutputHelper.WriteInfoOutput("Validating workspaces", this);
+        _debugOutputHelper.WriteInfoOutput(
+            $"Validating {_workspacesConfig.Workspaces.Count} workspace(s) from config: {string.Join(", ", _workspacesConfig.Workspaces.Keys)} (cwd='{Directory.GetCurrentDirectory()}', WorkspaceFolder='{_generalConfig.WorkspaceFolder}')",
+            this);
 
         foreach (KeyValuePair<string, WorkspaceEntryConfiguration> workspace in _workspacesConfig.Workspaces)
         {
@@ -41,11 +43,12 @@ public class WorkspaceHelper(
                 continue;
             }
             
-            _debugOutputHelper.WriteInfoOutput("Validating workspace: " + workspace.Key, this);
-            
             var workspaceFolder = ResolveWorkspaceFolder(workspace);
+            var fullWorkspaceFolder = Path.GetFullPath(workspaceFolder);
 
-            _debugOutputHelper.WriteInfoOutput("Workspace folder: " + workspaceFolder, this);
+            _debugOutputHelper.WriteInfoOutput(
+                $"Validating workspace '{workspace.Key}': mode={workspace.Value.Mode}, folder='{workspace.Value.Folder}', resolved='{workspaceFolder}', fullPath='{fullWorkspaceFolder}', exists={Directory.Exists(workspaceFolder)}, repo='{workspace.Value.Repository}'",
+                this);
 
             if (!Directory.Exists(workspaceFolder) && workspace.Value.Repository == "")
             {
@@ -244,6 +247,10 @@ public class WorkspaceHelper(
             _debugOutputHelper.WriteInfoOutput("Writing workspaces to start to file: " + applicationDir + ".workspaces_start: " + string.Join(", ", workspaces), this);
             
             File.WriteAllLines(applicationDir + ".workspaces_start", workspaces);
+        }
+        else
+        {
+            _debugOutputHelper.WriteInfoOutput("No DevContainer-mode workspaces to write to .workspaces_start (all non-main workspaces are in Vhost mode or disabled).", this);
         }
         
         return true;

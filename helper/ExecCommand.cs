@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using Spectre.Console;
 using WebDev.Tool.Helper.Secrets;
 
@@ -15,7 +16,8 @@ namespace WebDev.Tool.Helper
 
         public (int ExitCode, string Output) ExecWithExitCode(string command, bool isInteractive = false, bool disableJobControl = false, int timeoutInSeconds = 300)
         {
-            string result = "";
+            var outputBuilder = new StringBuilder();
+            var outputLock = new object();
             int exitCode = 0;
 
             using (System.Diagnostics.Process proc = new())
@@ -28,11 +30,29 @@ namespace WebDev.Tool.Helper
                 proc.StartInfo.RedirectStandardOutput = true;
                 proc.StartInfo.RedirectStandardError = true;
                 proc.StartInfo.RedirectStandardInput = true;
+
+                proc.ErrorDataReceived += (sender, errorLine) =>
+                {
+                    if (errorLine.Data != null)
+                    {
+                        lock (outputLock)
+                        {
+                            outputBuilder.Append(errorLine.Data).Append('\n');
+                        }
+                    }
+                };
+                proc.OutputDataReceived += (sender, outputLine) =>
+                {
+                    if (outputLine.Data != null)
+                    {
+                        lock (outputLock)
+                        {
+                            outputBuilder.Append(outputLine.Data).Append('\n');
+                        }
+                    }
+                };
+
                 proc.Start();
-
-                proc.ErrorDataReceived += (sender, errorLine) => { if (errorLine != null) result += errorLine.Data + "\n"; };
-                proc.OutputDataReceived += (sender, outputLine) => { if (outputLine != null) result += outputLine.Data + "\n"; };
-
                 proc.BeginErrorReadLine();
                 proc.BeginOutputReadLine();
 
@@ -41,7 +61,13 @@ namespace WebDev.Tool.Helper
                 if (!exited) {
                     proc.Kill();
 
-                    throw new Exception("Command '" + command + "' took longer then the timeout of " + timeoutInSeconds + "s. Check the output for clues on what went wrong: " + result);
+                    string partialOutput;
+                    lock (outputLock)
+                    {
+                        partialOutput = outputBuilder.ToString();
+                    }
+
+                    throw new Exception("Command '" + command + "' took longer then the timeout of " + timeoutInSeconds + "s. Check the output for clues on what went wrong: " + partialOutput);
                 }
 
                 // Parameterless WaitForExit makes sure all asynchronous output events have been processed
@@ -49,7 +75,7 @@ namespace WebDev.Tool.Helper
                 exitCode = proc.ExitCode;
             }
 
-            return (exitCode, result.TrimEnd('\n'));
+            return (exitCode, outputBuilder.ToString().TrimEnd('\n'));
         }
 
         public void ExecWithDirectOutput(string command, bool isInteractive = false, bool disableJobControl = false, string workingDirectory = "", bool useStreaming = false)

@@ -118,25 +118,59 @@ internal class RunTasksCommand(
             File.Create(_pathHelper.GetWorkspacePath(_environmentHelper.IsRunningInDevContainer()) + "/.devcontainer/.createDoneLock");
         }
 
-        if (_workspacesConfig.Workspaces.Count <= 1) return 1;
+        _debugOutputHelper.WriteInfoOutput(
+            $"RunTasksCommand fan-out check: section='{sectionName}', isNotMain={settings.IsNotMain}, IsMainWorkspace={PathHelper.IsMainWorkspace}, workspacesCount={_workspacesConfig.Workspaces.Count} ({string.Join(", ", _workspacesConfig.Workspaces.Keys)})",
+            this);
 
-        if (settings.IsNotMain) return 1;
+        if (_workspacesConfig.Workspaces.Count <= 1)
+        {
+            _debugOutputHelper.WriteInfoOutput("Stopping workspace fan-out: only 1 or fewer workspaces configured.", this);
+            return 0;
+        }
+
+        if (settings.IsNotMain)
+        {
+            _debugOutputHelper.WriteInfoOutput("Stopping workspace fan-out: running with --not-main.", this);
+            return 0;
+        }
 
         // Fail early if any non-main workspace has an invalid config before fan-out
         if (!_workspaceHelper.ValidateWorkspaceConfigurations())
         {
+            _debugOutputHelper.WriteErrorOutput("Stopping workspace fan-out: ValidateWorkspaceConfigurations() returned false.", this);
             return 1;
         }
         
         var commands = new List<string>();
+        var mainWorkspaceRoot = _pathHelper.GetWorkspacePath(_environmentHelper.IsRunningInDevContainer());
+        _debugOutputHelper.WriteInfoOutput($"Main workspace root: '{mainWorkspaceRoot}', WorkspaceFolder config: '{_generalConfig.WorkspaceFolder}'", this);
 
         foreach (KeyValuePair<string, WorkspaceEntryConfiguration> workspace in _workspacesConfig.Workspaces)
         {
             if (workspace.Key == "main") continue;
 
+            var folder = string.IsNullOrWhiteSpace(workspace.Value.Folder) ? workspace.Key : workspace.Value.Folder;
+            var targetDir = (folder.StartsWith("./", StringComparison.Ordinal) || folder.StartsWith("../", StringComparison.Ordinal))
+                ? Path.GetFullPath(Path.Combine(mainWorkspaceRoot, folder))
+                : Path.GetFullPath(Path.Combine(mainWorkspaceRoot, _generalConfig.WorkspaceFolder, folder));
+
+            var exists = Directory.Exists(targetDir);
+            _debugOutputHelper.WriteInfoOutput(
+                $"Workspace '{workspace.Key}': mode={workspace.Value.Mode}, configuredFolder='{workspace.Value.Folder}', resolvedDir='{targetDir}', exists={exists}",
+                this);
+
+            if (!exists)
+            {
+                AnsiConsole.MarkupLine($"[yellow]Warning:[/] Workspace directory '{Markup.Escape(targetDir)}' does not exist, skipping tasks for '{Markup.Escape(workspace.Key)}'.");
+                continue;
+            }
+
+            // webdev.sh runs this line in the shell that invoked webdev. $ORIG_DIR is that
+            // shell's start directory (the project folder on the host), not the container path.
+            var relativeDir = Path.GetRelativePath(mainWorkspaceRoot, targetDir).Replace('\\', '/');
             var workspaceCommands = new List<string>
             {
-                "cd " + Path.Combine("./", _generalConfig.WorkspaceFolder, workspace.Value.Folder)
+                $"cd \"$ORIG_DIR/{relativeDir}\""
             };
 
             if (sectionName == "init")
@@ -150,10 +184,19 @@ internal class RunTasksCommand(
 
             commands.Add(string.Join(" && ", workspaceCommands));
         }
-            
-        var applicationDir = AppDomain.CurrentDomain.BaseDirectory;
-        File.WriteAllLines(applicationDir + ".workspaces_tasks", commands);
 
-        return 1;
+        if (commands.Count > 0)
+        {
+            var applicationDir = AppDomain.CurrentDomain.BaseDirectory;
+            var tasksFile = applicationDir + ".workspaces_tasks";
+            _debugOutputHelper.WriteInfoOutput($"Writing {commands.Count} workspace task line(s) to '{tasksFile}':\n  " + string.Join("\n  ", commands), this);
+            File.WriteAllLines(tasksFile, commands);
+        }
+        else
+        {
+            _debugOutputHelper.WriteWarningOutput("No workspace task commands generated; .workspaces_tasks was not written.", this);
+        }
+
+        return 0;
     }
 }

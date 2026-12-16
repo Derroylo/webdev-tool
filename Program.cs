@@ -43,6 +43,14 @@ namespace WebDev.Tool
 
         static void Main(string[] args)
         {
+            // Save the program args and workspace flag before DI resolves any config helpers
+            ProgramArgs = [.. args];
+
+            if (args.Contains("--not-main") || args.Contains("-n"))
+            {
+                PathHelper.IsMainWorkspace = false;
+            }
+
             // Auto register all classes that end with Helper for DI
             var services = new ServiceCollection();
 
@@ -81,14 +89,6 @@ namespace WebDev.Tool
             var configHelper = serviceProvider.GetRequiredService<IConfigHelper>();
             
             var version = updateHelper.CurrentVersion;
-
-            // Save the program args for later use
-            ProgramArgs = [.. args];
-
-            if (args.Contains("--not-main") || args.Contains("-n"))
-            {
-                PathHelper.IsMainWorkspace = false;
-            }
 
             if (args.Contains("--no-header"))
             {
@@ -151,7 +151,6 @@ namespace WebDev.Tool
                 config.AddBranch("config", branch => AddConfigCommandBranch(branch, additionalCommands));
                 
                 config.AddBranch("project", branch => AddProjectCommandBranch(branch, additionalCommands))
-                    .RunOnlyOnHost()
                     .ShowAllCommandsDirectly()
                     .ShowInCommonCommands();
 
@@ -194,6 +193,11 @@ namespace WebDev.Tool
                 config.AddCommand<ShowProjectInfoCommand>("info")
                     .ShowInCommonCommands()
                     .WithDescription("Shows information about the current project");
+
+                config.AddCommand<MigrateCommand>("migrate")
+                    .ShowInCommonCommands()
+                    .RunOnlyOnHost()
+                    .WithDescription("Migrate the project and all workspaces to the latest webdev structure");
                 
                 // Prepare and run workspaces
                 config.AddCommand<OnInitWorkspacesCommand>("workspaces-on-init").IsHidden();
@@ -531,11 +535,12 @@ namespace WebDev.Tool
             branch.AddCommand<MysqlPullCommand>("update")
                 .WithDescription("Pulls the latest version of the custom database image");
 
-            /* branch.AddCommand<NotYetImplementedCommand>("export")
-                .WithDescription("Exports the content of the database to a file [red]Not implemented yet[/]");
-            branch.AddCommand<NotYetImplementedCommand>("import")
-                .WithDescription("Imports database content from a file [red]Not implemented yet[/]");
-            branch.AddCommand<NotYetImplementedCommand>("snapshot")
+            branch.AddCommand<MysqlExportCommand>("export")
+                .WithDescription("Exports the content of the database to a file");
+            branch.AddCommand<MysqlImportCommand>("import")
+                .WithDescription("Imports database content from a file");
+
+            /* branch.AddCommand<NotYetImplementedCommand>("snapshot")
                 .WithDescription("Create/Restore a snapshot of the database. Useful to make a backup before you test something and want to restore the old state fast if anything goes wrong [red]Not implemented yet[/]"); */
 
             if (additionalCommands.TryGetValue("mysql", out CustomBranch customBranch)) {
@@ -632,10 +637,12 @@ namespace WebDev.Tool
 
             branch.AddCommand<StartProjectCommand>("start")
                 .WithAlias("s")
+                .RunOnlyOnHost()
                 .WithDescription(@"Checks if the current folder contains a devcontainer spec and starts it");
 
             branch.AddCommand<StopProjectCommand>("stop")
                 .WithAlias("st")
+                .RunOnlyOnHost()
                 .WithDescription(@"Checks if the current folder contains a devcontainer spec and stops it");                
             
             if (additionalCommands.TryGetValue("project", out CustomBranch customBranch)) {

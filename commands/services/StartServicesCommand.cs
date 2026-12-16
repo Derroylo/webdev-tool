@@ -64,9 +64,12 @@ namespace WebDev.Tool.Commands.Services
             }
 
             var applicationDir = AppDomain.CurrentDomain.BaseDirectory;
+            var composeFile = _dockerComposeHelper.GetFile();
             var projectName = _dockerHelper.GetProjectName();
+            var envFile = _dockerComposeHelper.ResolveComposePorts(composeFile);
+            var envFileArg = !string.IsNullOrEmpty(envFile) ? "--env-file " + envFile + " " : "";
 
-            File.WriteAllText(applicationDir + ".services_start", "-f " + _dockerComposeHelper.GetFile() + " -p " + projectName + " up " + (settings.Detached ? "-d " : "") + (settings.Recreate ? "--force-recreate " : "") +  string.Join(' ', activeServices));
+            File.WriteAllText(applicationDir + ".services_start", envFileArg + "-f " + composeFile + " -p " + projectName + " up " + (settings.Detached ? "-d " : "") + (settings.Recreate ? "--force-recreate " : "") + string.Join(' ', activeServices));
 
             return 0;
         }
