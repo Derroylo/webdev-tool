@@ -5,7 +5,7 @@ using WebDev.Tool.Helper.Internal;
 
 namespace WebDev.Tool.Commands.Apache
 {
-    internal class ApacheRestartCommand(IDebugOutputHelper _debugOutputHelper, ExecCommand _execCommand) : Command<ApacheRestartCommand.Settings>
+    internal class ApacheRestartCommand(IDebugOutputHelper _debugOutputHelper, IExecCommand _execCommand) : Command<ApacheRestartCommand.Settings>
     {
         public class Settings : LogCommandSettings
         {

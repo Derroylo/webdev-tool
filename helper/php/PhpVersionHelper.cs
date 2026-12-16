@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace WebDev.Tool.Helper.Php
 {
-    public partial class PhpVersionHelper(ExecCommand _execCommand) : IPhpVersionHelper
+    public partial class PhpVersionHelper(IExecCommand _execCommand) : IPhpVersionHelper
     {
         [GeneratedRegex(@"Alternative: /usr/bin/php(\d+\.\d+)")]
         private static partial Regex AlternativeVersionRegex();

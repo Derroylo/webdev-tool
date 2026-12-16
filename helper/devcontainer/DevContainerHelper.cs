@@ -9,7 +9,7 @@ using WebDev.Tool.Helper.Internal.Config.Sections;
 
 namespace WebDev.Tool.Helper.DevContainer;
 
-public class DevContainerHelper(ExecCommand _execCommand) : IDevContainerHelper
+public class DevContainerHelper(IExecCommand _execCommand) : IDevContainerHelper
 {
     public JsonDocument ReadDevContainerConfig(string workspacePath = null)
     {

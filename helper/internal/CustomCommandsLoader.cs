@@ -81,7 +81,7 @@ namespace WebDev.Tool.Helper.Internal
                     continue;
                 }
 
-                var newCustomCommand = new CustomCommand(shellScriptSettings.Command, file, shellScriptSettings.Description, shellScriptSettings.Arguments, workspaceFolder);
+                var newCustomCommand = new CustomCommand(shellScriptSettings.Command, file, shellScriptSettings.Description, shellScriptSettings.Arguments, workspaceFolder, shellScriptSettings.Env);
 
                 if (shellScriptSettings.Branch != string.Empty) {
                     if (commands.TryGetValue(shellScriptSettings.Branch, out CustomBranch customBranch)) {

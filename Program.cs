@@ -58,7 +58,8 @@ namespace WebDev.Tool
                 .Where(c => c.Name.EndsWith("Helper"))
                 .AsPublicImplementedInterfaces(ServiceLifetime.Singleton);
 
-            // Register config section classes
+            // Register config state & section classes
+            services.AddSingleton<ConfigState>();
             services.AddSingleton<GeneralConfig>();
             services.AddSingleton<TasksConfig>();
             services.AddSingleton<TestsConfig>();
@@ -70,7 +71,7 @@ namespace WebDev.Tool
             services.AddSingleton<WorkspacesConfig>();
 
             services.AddSingleton<CustomCommandsLoader>();
-            services.AddSingleton<ExecCommand>();
+            services.AddSingleton<IExecCommand, ExecCommand>();
             services.AddSingleton<ISecretsLoader, SecretsLoader>();
 
             var serviceProvider = services.BuildServiceProvider();

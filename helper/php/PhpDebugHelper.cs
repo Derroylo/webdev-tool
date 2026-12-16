@@ -6,7 +6,7 @@ using Spectre.Console;
 
 namespace WebDev.Tool.Helper.Php
 {
-    public class PhpDebugHelper(ExecCommand _execCommand) : IPhpDebugHelper
+    public class PhpDebugHelper(IExecCommand _execCommand) : IPhpDebugHelper
     {
         public Dictionary<string, string> GetCurrentSettings()
         {

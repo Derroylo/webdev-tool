@@ -5,7 +5,7 @@ using WebDev.Tool.Helper.Internal;
 
 namespace WebDev.Tool.Helper.Php
 {
-    public class PhpPackagesHelper(IDebugOutputHelper _debugOutputHelper, IConfigHelper _configHelper, ExecCommand _execCommand, PhpConfig _phpConfig) : IPhpPackagesHelper
+    public class PhpPackagesHelper(IDebugOutputHelper _debugOutputHelper, IConfigHelper _configHelper, IExecCommand _execCommand, PhpConfig _phpConfig) : IPhpPackagesHelper
     {
         public void InstallPackages(string[] newPackages, string phpVersion)
         {

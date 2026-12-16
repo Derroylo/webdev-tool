@@ -11,7 +11,7 @@ using YamlDotNet.Serialization.NamingConventions;
 
 namespace WebDev.Tool.Helper.Docker
 {
-    public class DockerComposeHelper(GeneralConfig _generalConfig, ExecCommand _execCommand, IDebugOutputHelper _debugOutputHelper) : IDockerComposeHelper
+    public class DockerComposeHelper(GeneralConfig _generalConfig, IExecCommand _execCommand, IDebugOutputHelper _debugOutputHelper) : IDockerComposeHelper
     {
         public string GetFile()
         {

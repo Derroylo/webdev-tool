@@ -6,41 +6,38 @@ using WebDev.Tool.Helper.Internal.Config.Sections;
 
 namespace WebDev.Tool.Helper.Internal.Config
 {
-    public class ConfigHelper(IPathHelper _pathHelper, IEnvironmentHelper _environmentHelper): IConfigHelper
+    public class ConfigHelper(IPathHelper _pathHelper, IEnvironmentHelper _environmentHelper, ConfigState _state) : IConfigHelper
     {
-        // The config state is shared by all config sections and helpers, so it is static like appConfig
-        protected static Configuration appConfig;
+        protected Configuration appConfig
+        {
+            get => _state.AppConfig;
+            set => _state.AppConfig = value;
+        }
 
-        private static bool configFileExists = false;
-
-        public bool ConfigFileExists => configFileExists;
-
-        private static bool configUpdated = false;
+        public bool ConfigFileExists => _state.ConfigFileExists;
 
         public bool ConfigUpdated
         {
-            get => configUpdated;
-            set => configUpdated = value;
+            get => _state.ConfigUpdated;
+            set => _state.ConfigUpdated = value;
         }
 
-        private static bool configFileValid = false;
+        public bool IsConfigFileValid => _state.ConfigFileValid;
 
-        public bool IsConfigFileValid => configFileValid;
-
-        public bool IsConfigFileLoaded => appConfig != null && configFileValid && configFileExists;
+        public bool IsConfigFileLoaded => appConfig != null && _state.ConfigFileValid && _state.ConfigFileExists;
 
         public void ReadConfigFile(bool rethrowParseException = false)
         {
             // Reset everything
-            configFileExists = false;
-            configFileValid = false;
+            _state.ConfigFileExists = false;
+            _state.ConfigFileValid = false;
             appConfig = null;
 
             var configFileWithPath = GetConfigFileWithPath();
 
             if (!File.Exists(configFileWithPath)) {
-                configFileExists = false;
-                configFileValid = false;
+                _state.ConfigFileExists = false;
+                _state.ConfigFileValid = false;
 
                 // Init the app config with default data if there is no config file present
                 appConfig = new Configuration();
@@ -54,12 +51,12 @@ namespace WebDev.Tool.Helper.Internal.Config
                 return;
             }
 
-            configFileExists = true;
+            _state.ConfigFileExists = true;
 
             try {
                 appConfig = ConfigReader.ReadConfigFile(configFileWithPath);
             } catch {
-                configFileValid = false;
+                _state.ConfigFileValid = false;
 
                 if (rethrowParseException) {
                     // Init the app config with default data if the existing config file is invalid
@@ -76,7 +73,7 @@ namespace WebDev.Tool.Helper.Internal.Config
             }
 
             if (appConfig == null) {
-                configFileValid = false;
+                _state.ConfigFileValid = false;
 
                 // Init the app config with default data if the existing config file is invalid
                 appConfig = new Configuration();
@@ -90,7 +87,7 @@ namespace WebDev.Tool.Helper.Internal.Config
                 return;
             }
             
-            configFileValid = true;
+            _state.ConfigFileValid = true;
             
             // Make sure the default workspace is always present
             if (!appConfig.Workspaces.ContainsKey("main")) {

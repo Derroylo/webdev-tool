@@ -9,7 +9,7 @@ using WebDev.Tool.Helper.Internal;
 
 namespace WebDev.Tool.Commands.Mysql
 {
-    internal class MysqlPullCommand(IDebugOutputHelper _debugOutputHelper, IDockerComposeHelper _dockerComposeHelper, IDockerHelper _dockerHelper, ExecCommand _execCommand) : Command<MysqlPullCommand.Settings>
+    internal class MysqlPullCommand(IDebugOutputHelper _debugOutputHelper, IDockerComposeHelper _dockerComposeHelper, IDockerHelper _dockerHelper, IExecCommand _execCommand) : Command<MysqlPullCommand.Settings>
     {
         public class Settings : LogCommandSettings
         {

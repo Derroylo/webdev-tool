@@ -13,7 +13,7 @@ using System.Linq;
 
 namespace WebDev.Tool.Commands.Shell
 {
-    public class TestsCommand(IDebugOutputHelper _debugOutputHelper, IEnvironmentHelper _environmentHelper, PhpConfig _phpConfig, TestsConfig _testsConfig, ExecCommand _execCommand) : Command<TestsCommand.Settings>
+    public class TestsCommand(IDebugOutputHelper _debugOutputHelper, IEnvironmentHelper _environmentHelper, PhpConfig _phpConfig, TestsConfig _testsConfig, IExecCommand _execCommand) : Command<TestsCommand.Settings>
     {
         public class Settings : LogCommandSettings
         {

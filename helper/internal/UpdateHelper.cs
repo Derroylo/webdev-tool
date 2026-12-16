@@ -8,6 +8,7 @@ using Octokit;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.IO.Compression;
 using Semver;
 using WebDev.Tool.Helper.Internal.Config.Sections;
@@ -53,6 +54,42 @@ namespace WebDev.Tool.Helper.Internal
             }
         }
         
+        /// <summary>
+        /// Returns the runtime identifier of the running system (e.g. linux-x64, osx-arm64) or null if unsupported.
+        /// </summary>
+        private static string GetCurrentRuntimeIdentifier()
+        {
+            string os = OperatingSystem.IsLinux() ? "linux"
+                : OperatingSystem.IsMacOS() ? "osx"
+                : null;
+
+            string arch = RuntimeInformation.ProcessArchitecture switch
+            {
+                Architecture.X64 => "x64",
+                Architecture.Arm64 => "arm64",
+                _ => null
+            };
+
+            return os == null || arch == null ? null : $"{os}-{arch}";
+        }
+
+        /// <summary>
+        /// Selects the release asset matching the current platform.
+        /// Every platform uses the name "webdev-tool-{rid}.zip".
+        /// </summary>
+        private static ReleaseAsset FindAssetForCurrentPlatform(IReadOnlyList<ReleaseAsset> assets)
+        {
+            var rid = GetCurrentRuntimeIdentifier();
+
+            if (rid == null) {
+                return null;
+            }
+
+            var expectedName = $"webdev-tool-{rid}.zip";
+
+            return assets.FirstOrDefault(a => string.Equals(a.Name, expectedName, StringComparison.OrdinalIgnoreCase));
+        }
+
         private async Task UpdateCacheFile(bool useBeta)
         {
             var targetDir = GetTargetDirectory(useBeta);
@@ -81,8 +118,12 @@ namespace WebDev.Tool.Helper.Internal
                 return;
             }
 
-            var zipAsset = lastRelease.Assets.FirstOrDefault(a => a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-                ?? lastRelease.Assets[0];
+            var zipAsset = FindAssetForCurrentPlatform(lastRelease.Assets);
+
+            // No build for this platform in the latest release, so do not offer an update
+            if (zipAsset == null) {
+                return;
+            }
 
             JObject tmp = new JObject(
                 new JProperty("last_check", DateTime.Now.ToString("o")), // ISO 8601 format (culture-invariant)

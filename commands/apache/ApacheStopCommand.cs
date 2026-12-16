@@ -5,7 +5,7 @@ using WebDev.Tool.Helper.Internal;
 
 namespace WebDev.Tool.Commands.Apache
 {
-    internal class ApacheStopCommand(IDebugOutputHelper _debugOutputHelper, ExecCommand _execCommand) : Command<ApacheStopCommand.Settings>
+    internal class ApacheStopCommand(IDebugOutputHelper _debugOutputHelper, IExecCommand _execCommand) : Command<ApacheStopCommand.Settings>
     {
         public class Settings : LogCommandSettings
         {

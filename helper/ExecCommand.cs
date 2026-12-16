@@ -7,7 +7,7 @@ using WebDev.Tool.Helper.Secrets;
 
 namespace WebDev.Tool.Helper
 {
-    public class ExecCommand(ISecretsLoader _secretsLoader, IPtyHelper _ptyHelper)
+    public class ExecCommand(ISecretsLoader _secretsLoader, IPtyHelper _ptyHelper) : IExecCommand
     {
         public string Exec(string command, bool isInteractive = false, bool disableJobControl = false, int timeoutInSeconds = 300)
         {

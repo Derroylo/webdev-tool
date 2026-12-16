@@ -19,8 +19,10 @@ public class MigrationHelper(
     GeneralConfig _generalConfig,
     WorkspacesConfig _workspacesConfig,
     IDebugOutputHelper _debugOutputHelper,
-    IMysqlHelper _mysqlHelper) : IMigrationHelper
+    IMysqlHelper _mysqlHelper,
+    IExecCommand _execCommand) : IMigrationHelper
 {
+    private const string GlobalProxyNetworkName = "webdev-proxy";
     private static List<IProjectMigration> DiscoverMigrations()
     {
         return Assembly.GetExecutingAssembly()
@@ -120,7 +122,7 @@ public class MigrationHelper(
                 totalChanges += previewContext.Changes.Count;
                 foreach (var change in previewContext.Changes)
                 {
-                    AnsiConsole.MarkupLine($"  [yellow][dry-run][/] {Markup.Escape(change)}");
+                    AnsiConsole.MarkupLine($"  [yellow][[dry-run]][/] {Markup.Escape(change)}");
                 }
                 continue;
             }
@@ -152,6 +154,13 @@ public class MigrationHelper(
             foreach (var change in context.Changes)
             {
                 AnsiConsole.MarkupLine($"  [green]✓[/] {Markup.Escape(change)}");
+            }
+
+            var postMigrationProjectName = ResolveWorkspaceProjectName(workspacePath);
+            if (!_environmentHelper.IsRunningInDevContainer() &&
+                string.Equals(preMigrationProjectName, postMigrationProjectName, StringComparison.OrdinalIgnoreCase))
+            {
+                ConnectExistingContainersToProxyNetwork(workspacePath, postMigrationProjectName, debug);
             }
 
             if (backups.Count > 0 && !_mysqlHelper.RestoreWorkspaceDatabases(workspacePath, backups, debug))
@@ -210,6 +219,150 @@ public class MigrationHelper(
 
         var folderName = Path.GetFileName(workspacePath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
         return Regex.Replace(folderName + "_devcontainer", @"[^A-Za-z0-9\-_]", "").ToLowerInvariant();
+    }
+
+    private void ConnectExistingContainersToProxyNetwork(string workspacePath, string projectName, bool debug)
+    {
+        var composeFile = Path.Combine(workspacePath, ".devcontainer", "docker-compose.yml");
+        var proxyServices = GetProxyNetworkServices(composeFile, projectName);
+        if (proxyServices.Count == 0)
+        {
+            return;
+        }
+
+        var networkEnsured = false;
+
+        foreach (var (serviceName, aliases) in proxyServices)
+        {
+            var containerId = _mysqlHelper.FindContainerId(projectName, serviceName);
+            if (string.IsNullOrEmpty(containerId))
+            {
+                continue;
+            }
+
+            if (!networkEnsured)
+            {
+                EnsureGlobalProxyNetwork(debug);
+                networkEnsured = true;
+            }
+
+            var connectedNetworks = _execCommand.Exec(
+                $"docker inspect -f '{{{{range $k, $v := .NetworkSettings.Networks}}}}{{{{$k}}}} {{{{end}}}}' {containerId}"
+            ).Trim();
+
+            var networkList = connectedNetworks.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (networkList.Any(n => string.Equals(n, GlobalProxyNetworkName, StringComparison.OrdinalIgnoreCase)))
+            {
+                if (debug)
+                {
+                    AnsiConsole.MarkupLine($"  [grey]Container for service '{Markup.Escape(serviceName)}' is already connected to '{GlobalProxyNetworkName}'.[/]");
+                }
+                continue;
+            }
+
+            var aliasArgs = string.Join(" ", aliases.Select(a => $"--alias {a}"));
+            var connectCmd = $"docker network connect {aliasArgs} {GlobalProxyNetworkName} {containerId}";
+            if (debug)
+            {
+                AnsiConsole.MarkupLine($"  [grey]Running: {Markup.Escape(connectCmd)}[/]");
+            }
+
+            var (exitCode, output) = _execCommand.ExecWithExitCode(connectCmd);
+            if (exitCode == 0)
+            {
+                AnsiConsole.MarkupLine($"  [green]✓[/] Connected existing container for service '{Markup.Escape(serviceName)}' to '{GlobalProxyNetworkName}' network (alias: {Markup.Escape(string.Join(", ", aliases))})");
+            }
+            else
+            {
+                AnsiConsole.MarkupLine($"  [yellow]Warning:[/] Failed to connect existing container for service '{Markup.Escape(serviceName)}' to '{GlobalProxyNetworkName}' network: {Markup.Escape(output.Trim())}");
+            }
+        }
+    }
+
+    private void EnsureGlobalProxyNetwork(bool debug)
+    {
+        var existing = _execCommand.Exec($"docker network ls -q -f name=^{GlobalProxyNetworkName}$").Trim();
+        if (string.IsNullOrEmpty(existing))
+        {
+            if (debug)
+            {
+                AnsiConsole.MarkupLine($"  [blue]Creating Docker network '{GlobalProxyNetworkName}'...[/]");
+            }
+            _execCommand.Exec($"docker network create {GlobalProxyNetworkName}");
+        }
+    }
+
+    private static List<(string ServiceName, List<string> Aliases)> GetProxyNetworkServices(string composeFile, string projectName)
+    {
+        var result = new List<(string ServiceName, List<string> Aliases)>();
+        if (!File.Exists(composeFile))
+        {
+            return result;
+        }
+
+        Dictionary<object, object> compose;
+        try
+        {
+            var deserializer = new DeserializerBuilder()
+                .WithNamingConvention(CamelCaseNamingConvention.Instance)
+                .Build();
+            compose = deserializer.Deserialize<Dictionary<object, object>>(File.ReadAllText(composeFile));
+        }
+        catch
+        {
+            return result;
+        }
+
+        if (compose == null || !compose.TryGetValue("services", out var servicesObj) || servicesObj is not Dictionary<object, object> services)
+        {
+            return result;
+        }
+
+        foreach (var kvp in services)
+        {
+            var serviceName = kvp.Key?.ToString();
+            if (string.IsNullOrWhiteSpace(serviceName) || kvp.Value is not Dictionary<object, object> serviceConfig)
+            {
+                continue;
+            }
+
+            if (!serviceConfig.TryGetValue("networks", out var networksObj))
+            {
+                continue;
+            }
+
+            if (networksObj is Dictionary<object, object> netDict && netDict.TryGetValue(GlobalProxyNetworkName, out var proxyNetConfig))
+            {
+                var aliases = new List<string>();
+                if (proxyNetConfig is Dictionary<object, object> proxyNetDict &&
+                    proxyNetDict.TryGetValue("aliases", out var aliasesObj) &&
+                    aliasesObj is List<object> aliasList)
+                {
+                    foreach (var a in aliasList)
+                    {
+                        var aliasStr = a?.ToString()?.Trim();
+                        if (!string.IsNullOrWhiteSpace(aliasStr))
+                        {
+                            aliases.Add(aliasStr);
+                        }
+                    }
+                }
+
+                if (aliases.Count == 0)
+                {
+                    aliases.Add($"{projectName}-{serviceName}");
+                }
+
+                result.Add((serviceName, aliases));
+            }
+            else if (networksObj is List<object> netList &&
+                     netList.Any(n => string.Equals(n?.ToString(), GlobalProxyNetworkName, StringComparison.OrdinalIgnoreCase)))
+            {
+                result.Add((serviceName, [$"{projectName}-{serviceName}"]));
+            }
+        }
+
+        return result;
     }
 
     private List<(string Name, string Path)> DiscoverWorkspaces()

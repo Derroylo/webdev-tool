@@ -10,7 +10,7 @@ using WebDev.Tool.Helper.Internal;
 
 namespace WebDev.Tool.Commands.Shell
 {
-    internal class ShellFileCommand(IDebugOutputHelper _debugOutputHelper, ExecCommand _execCommand) : Command<ShellFileCommand.Settings>
+    internal class ShellFileCommand(IDebugOutputHelper _debugOutputHelper, IExecCommand _execCommand) : Command<ShellFileCommand.Settings>
     {
         public class Settings : LogCommandSettings
         {

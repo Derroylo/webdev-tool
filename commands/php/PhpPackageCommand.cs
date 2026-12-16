@@ -9,7 +9,7 @@ using WebDev.Tool.Helper.Internal;
 
 namespace WebDev.Tool.Commands.Php
 {
-    internal class PhpPackageCommand(IDebugOutputHelper _debugOutputHelper, IPhpPackagesHelper _phpPackagesHelper, IPhpVersionHelper _phpVersionHelper, ExecCommand _execCommand) : Command<PhpPackageCommand.Settings>
+    internal class PhpPackageCommand(IDebugOutputHelper _debugOutputHelper, IPhpPackagesHelper _phpPackagesHelper, IPhpVersionHelper _phpVersionHelper, IExecCommand _execCommand) : Command<PhpPackageCommand.Settings>
     {
         public class Settings : LogCommandSettings
         {

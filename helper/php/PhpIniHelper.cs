@@ -8,7 +8,7 @@ using WebDev.Tool.Helper.Internal;
 
 namespace WebDev.Tool.Helper.Php
 {
-    public class PhpIniHelper(IPhpVersionHelper _phpVersionHelper, PhpConfig _phpConfig, IDebugOutputHelper _debugOutputHelper, ExecCommand _execCommand) : IPhpIniHelper
+    public class PhpIniHelper(IPhpVersionHelper _phpVersionHelper, PhpConfig _phpConfig, IDebugOutputHelper _debugOutputHelper, IExecCommand _execCommand) : IPhpIniHelper
     {
         public string GetPhpIniPath()
         {

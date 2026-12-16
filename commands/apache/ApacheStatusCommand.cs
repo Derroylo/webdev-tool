@@ -7,7 +7,7 @@ namespace WebDev.Tool.Commands.Apache
 {
     internal class ApacheStatusCommand(
         IDebugOutputHelper _debugOutputHelper,
-        ExecCommand _execCommand
+        IExecCommand _execCommand
     ) : Command<ApacheStatusCommand.Settings>
     {
         public class Settings : LogCommandSettings

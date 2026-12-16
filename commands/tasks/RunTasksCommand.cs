@@ -20,7 +20,7 @@ internal class RunTasksCommand(
     GeneralConfig _generalConfig, 
     WorkspacesConfig _workspacesConfig,
     IWorkspaceHelper _workspaceHelper,
-    ExecCommand _execCommand
+    IExecCommand _execCommand
     ) : Command<RunTasksCommand.Settings>
 {
     public class Settings : LogCommandSettings
@@ -115,7 +115,7 @@ internal class RunTasksCommand(
 
         if (sectionName == "create")
         {
-            File.Create(_pathHelper.GetWorkspacePath(_environmentHelper.IsRunningInDevContainer()) + "/.devcontainer/.createDoneLock");
+            using (File.Create(_pathHelper.GetWorkspacePath(_environmentHelper.IsRunningInDevContainer()) + "/.devcontainer/.createDoneLock")) { }
         }
 
         _debugOutputHelper.WriteInfoOutput(

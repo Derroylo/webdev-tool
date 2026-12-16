@@ -21,7 +21,7 @@ public class TraefikHelper(
     ServicesConfig _servicesConfig,
     IDockerHelper _dockerHelper,
     IDockerComposeHelper _dockerComposeHelper,
-    ExecCommand _execCommand) : ITraefikHelper
+    IExecCommand _execCommand) : ITraefikHelper
 {
     private const string GlobalProxyContainerName = "webdev-proxy";
     private const string GlobalProxyNetworkName = "webdev-proxy";

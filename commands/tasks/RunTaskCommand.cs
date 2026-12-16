@@ -9,7 +9,7 @@ using WebDev.Tool.Helper.Internal.Config.Sections;
 
 namespace WebDev.Tool.Commands.tasks;
 
-internal class RunTaskCommand(IDebugOutputHelper _debugOutputHelper, IEnvironmentHelper _environmentHelper, TasksConfig _tasksConfig, ExecCommand _execCommand) : Command<RunTaskCommand.Settings>
+internal class RunTaskCommand(IDebugOutputHelper _debugOutputHelper, IEnvironmentHelper _environmentHelper, TasksConfig _tasksConfig, IExecCommand _execCommand) : Command<RunTaskCommand.Settings>
 {
     public class Settings : LogCommandSettings
     {

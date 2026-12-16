@@ -11,7 +11,7 @@ using YamlDotNet.Serialization.NamingConventions;
 
 namespace WebDev.Tool.Helper.Docker
 {
-    public class DockerHelper(ExecCommand _execCommand, IDockerComposeHelper _dockerComposeHelper, IDevContainerHelper _devContainerHelper) : IDockerHelper
+    public class DockerHelper(IExecCommand _execCommand, IDockerComposeHelper _dockerComposeHelper, IDevContainerHelper _devContainerHelper) : IDockerHelper
     {
         private bool _deprecationWarningShown;
 

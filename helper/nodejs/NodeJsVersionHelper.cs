@@ -13,7 +13,7 @@ namespace WebDev.Tool.Helper.NodeJs
     public partial class NodeJsVersionHelper(
         INodeJsPackageHelper _nodeJsPackageHelper,
         NodeJsConfig _nodeJsConfig,
-        ExecCommand _execCommand
+        IExecCommand _execCommand
     ) : INodeJsVersionHelper
     {
         private static readonly HttpClient _httpClient = new()

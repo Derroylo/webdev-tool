@@ -16,7 +16,7 @@ public class MysqlHelper(
     IPathHelper _pathHelper,
     IEnvironmentHelper _environmentHelper,
     IDockerComposeHelper _dockerComposeHelper,
-    ExecCommand _execCommand) : IMysqlHelper
+    IExecCommand _execCommand) : IMysqlHelper
 {
     private static readonly Deserializer YamlDeserializer = (Deserializer)new DeserializerBuilder()
         .WithNamingConvention(CamelCaseNamingConvention.Instance)

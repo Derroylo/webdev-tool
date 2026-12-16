@@ -11,7 +11,7 @@ namespace WebDev.Tool.Helper.Php
         IPhpVersionHelper _phpVersionHelper,
         IDebugOutputHelper _debugOutputHelper,
         PhpConfig _phpConfig,
-        ExecCommand _execCommand
+        IExecCommand _execCommand
     ) : IPhpHelper
     {  
         public void SetNewPhpVersion(string newVersion)
