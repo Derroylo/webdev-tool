@@ -19,21 +19,21 @@ jobs:
         with:
           dotnet-version: 9.0.100
       - name: Install dependencies
-        run: dotnet restore
+        run: dotnet restore webdev-tool.csproj
       - name: Build (linux-x64)
-        run: dotnet publish --runtime linux-x64 --configuration Release --no-restore --self-contained false /p:PublishSingleFile=true /p:PublishTrimmed=true
+        run: dotnet publish webdev-tool.csproj --runtime linux-x64 --configuration Release --no-restore --self-contained false /p:PublishSingleFile=true /p:PublishTrimmed=true
       - name: Zip the Build (linux-x64)
         run: cd ./bin/Release/net9.0/linux-x64/ && zip -r ../../../../webdev-tool-linux-x64.zip ./* && cd -
       - name: Build (linux-arm64)
-        run: dotnet publish --runtime linux-arm64 --configuration Release --no-restore --self-contained false /p:PublishSingleFile=true /p:PublishTrimmed=true
+        run: dotnet publish webdev-tool.csproj --runtime linux-arm64 --configuration Release --no-restore --self-contained false /p:PublishSingleFile=true /p:PublishTrimmed=true
       - name: Zip the Build (linux-arm64)
         run: cd ./bin/Release/net9.0/linux-arm64/ && zip -r ../../../../webdev-tool-linux-arm64.zip ./* && cd -
       - name: Build (osx-arm64)
-        run: dotnet publish --runtime osx-arm64 --configuration Release --no-restore --self-contained false /p:PublishSingleFile=true /p:PublishTrimmed=true
+        run: dotnet publish webdev-tool.csproj --runtime osx-arm64 --configuration Release --no-restore --self-contained false /p:PublishSingleFile=true /p:PublishTrimmed=true
       - name: Zip the Build (osx-arm64)
         run: cd ./bin/Release/net9.0/osx-arm64/ && zip -r ../../../../webdev-tool-osx-arm64.zip ./* && cd -
       - name: Build (osx-x64)
-        run: dotnet publish --runtime osx-x64 --configuration Release --no-restore --self-contained false /p:PublishSingleFile=true /p:PublishTrimmed=true
+        run: dotnet publish webdev-tool.csproj --runtime osx-x64 --configuration Release --no-restore --self-contained false /p:PublishSingleFile=true /p:PublishTrimmed=true
       - name: Zip the Build (osx-x64)
         run: cd ./bin/Release/net9.0/osx-x64/ && zip -r ../../../../webdev-tool-osx-x64.zip ./* && cd -
       - uses: actions/upload-artifact@v4
