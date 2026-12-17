@@ -6,7 +6,7 @@
     <RollForward>Major</RollForward>
     <RuntimeIdentifiers>linux-x64;linux-arm64;osx-arm64;osx-x64</RuntimeIdentifiers>
     <Version>0.4.2</Version>
-    <InformationalVersion>-beta4</InformationalVersion>
+    <InformationalVersion>-beta5</InformationalVersion>
     <Authors>Derroylo</Authors>
     <Product>WebDev-Tool</Product>
     <Description>A little tool to help with WebDevelopment using DevContainer</Description>
