@@ -177,6 +177,64 @@ entryPoints:
         return true;
     }
 
+    public bool StopGlobalTraefikIfUnused(string excludingProjectName = null, bool debug = false)
+    {
+        if (_environmentHelper.IsRunningInDevContainer())
+        {
+            return true;
+        }
+
+        var runningId = _execCommand.Exec($"docker ps -q -f status=running -f name=^/{GlobalProxyContainerName}$").Trim();
+        if (string.IsNullOrEmpty(runningId))
+        {
+            return true;
+        }
+
+        var connectedOutput = _execCommand.Exec(
+            $"docker ps -f status=running -f network={GlobalProxyNetworkName} --format '{{{{.Names}}}}|{{{{.Label \"com.docker.compose.project\"}}}}'");
+
+        foreach (var line in connectedOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = line.Trim().Split('|', 2);
+            var containerName = parts[0].Trim();
+            var composeProject = parts.Length > 1 ? parts[1].Trim() : string.Empty;
+
+            if (string.IsNullOrEmpty(containerName) ||
+                string.Equals(containerName, GlobalProxyContainerName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(excludingProjectName) &&
+                string.Equals(composeProject, excludingProjectName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (debug)
+            {
+                AnsiConsole.MarkupLine($"[grey]Keeping global Traefik container '{GlobalProxyContainerName}' running because container '{Markup.Escape(containerName)}' is still using it.[/]");
+            }
+
+            return true;
+        }
+
+        AnsiConsole.MarkupLine($"[yellow]Stopping global Traefik container '{GlobalProxyContainerName}' because no other running projects require it...[/]");
+        var (exitCode, output) = _execCommand.ExecWithExitCode($"docker stop {GlobalProxyContainerName}");
+        if (exitCode != 0)
+        {
+            AnsiConsole.MarkupLine($"[red]Failed to stop global Traefik container '{GlobalProxyContainerName}': {Markup.Escape(output)}[/]");
+            return false;
+        }
+
+        if (debug)
+        {
+            AnsiConsole.MarkupLine($"[green]Stopped global Traefik container '{GlobalProxyContainerName}'.[/]");
+        }
+
+        return true;
+    }
+
     public void RemoveProjectTraefikConfig(string projectName, bool debug = false)
     {
         if (string.IsNullOrWhiteSpace(projectName))

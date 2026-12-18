@@ -41,7 +41,7 @@ namespace WebDev.Tool
 
         public static string ApplicationName { get; private set; } = "webdev";
 
-        static void Main(string[] args)
+        static int Main(string[] args)
         {
             // Save the program args and workspace flag before DI resolves any config helpers
             ProgramArgs = [.. args];
@@ -121,7 +121,7 @@ namespace WebDev.Tool
                 if (debugModeEnabled) {
                     AnsiConsole.WriteException(e);
 
-                    return;
+                    return 1;
                 }
             }
 
@@ -258,7 +258,7 @@ namespace WebDev.Tool
                 }
             });
 
-            app.Run(args);
+            var exitCode = app.Run(args);
             
             if (configHelper.ConfigFileExists && configHelper.IsConfigFileValid && configHelper.ConfigUpdated) {
                 try {
@@ -272,6 +272,8 @@ namespace WebDev.Tool
                     }
                 }
             }
+
+            return exitCode;
         }
         
         private static void OutputProgramHeader(string programVersion, IEnvironmentHelper environmentHelper, IAppSettingsHelper appSettingsHelper, IUpdateHelper updateHelper, IConfigHelper configHelper, bool showException = false)

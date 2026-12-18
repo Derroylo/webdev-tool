@@ -134,6 +134,45 @@ public class ProjectLifecycleCommandTests
     }
 
     [Fact]
+    public void StartProject_With_PendingMigrations_Should_Not_Run_Migrations_Automatically()
+    {
+        using var temp = new TempDirectory();
+        temp.WriteFile(".devcontainer/devcontainer.json", "{}");
+
+        var upFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ".devcontainer_up");
+        if (File.Exists(upFile)) File.Delete(upFile);
+
+        try
+        {
+            var debug = Substitute.For<IDebugOutputHelper>();
+            var devContainer = Substitute.For<IDevContainerHelper>();
+            var docker = Substitute.For<IDockerHelper>();
+            var path = Substitute.For<IPathHelper>();
+            var migration = Substitute.For<IMigrationHelper>();
+            var traefik = Substitute.For<ITraefikHelper>();
+
+            devContainer.IsDevContainerCliInstalled().Returns(true);
+            path.GetWorkspacePath(false).Returns(temp.Path);
+            migration.HasPendingMigrations().Returns(true);
+            docker.ValidateComposeProjectConfig().Returns(true);
+            docker.GetRunningDevContainers().Returns([]);
+            traefik.UsesGlobalTraefik().Returns(true);
+
+            var cmd = new StartProjectCommand(debug, devContainer, docker, path, migration, traefik);
+            var exitCode = cmd.Execute(CreateContext("start"), new StartProjectCommand.Settings());
+
+            exitCode.Should().Be(0);
+            migration.Received(1).HasPendingMigrations();
+            migration.DidNotReceive().RunMigrations(Arg.Any<bool>(), Arg.Any<bool>());
+            File.Exists(upFile).Should().BeTrue();
+        }
+        finally
+        {
+            if (File.Exists(upFile)) File.Delete(upFile);
+        }
+    }
+
+    [Fact]
     public void StopProject_Should_Return_Zero_And_Do_Nothing_When_ComposeFile_Missing()
     {
         using var temp = new TempDirectory();
@@ -151,6 +190,7 @@ public class ProjectLifecycleCommandTests
 
         exitCode.Should().Be(0);
         traefik.DidNotReceive().RemoveProjectTraefikConfig(Arg.Any<string>(), Arg.Any<bool>());
+        traefik.DidNotReceive().StopGlobalTraefikIfUnused(Arg.Any<string>(), Arg.Any<bool>());
     }
 
     [Fact]
@@ -176,6 +216,7 @@ public class ProjectLifecycleCommandTests
 
             exitCode.Should().Be(0);
             traefik.Received(1).RemoveProjectTraefikConfig("my-project", true);
+            traefik.Received(1).StopGlobalTraefikIfUnused("my-project", true);
             File.Exists(stopFile).Should().BeTrue();
             File.ReadAllText(stopFile).Should().Be($"-f {composeFile} -p my-project stop");
         }

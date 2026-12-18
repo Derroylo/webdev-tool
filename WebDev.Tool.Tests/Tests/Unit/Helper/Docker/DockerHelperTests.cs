@@ -37,7 +37,7 @@ public class DockerHelperTests
         var devContainer = Substitute.For<IDevContainerHelper>();
         var helper = new DockerHelper(exec, compose, devContainer);
 
-        exec.Exec(Arg.Is<string>(s => s.StartsWith("docker ps -f status=running --format")))
+        exec.Exec(Arg.Is<string>(s => s.StartsWith("docker ps -f status=running --format '")))
             .Returns(string.Join("\n",
                 "c1|/workspace/proj1|proj1|/workspace/proj1/.devcontainer",
                 "c2||proj1|/workspace/proj1/.devcontainer",

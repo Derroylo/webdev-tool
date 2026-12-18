@@ -64,7 +64,11 @@ public class SecretsLoader(
                 return false;
             }
 
-            secretsHandlers.FirstOrDefault(h => h.SupportsFileWrite())?.HandleWriteSecret(secret.Key, secretContent, secret.Value, showMessages);
+            var writeSuccess = secretsHandlers.FirstOrDefault(h => h.SupportsFileWrite())?.HandleWriteSecret(secret.Key, secretContent, secret.Value, showMessages);
+            if (writeSuccess == false)
+            {
+                return false;
+            }
         }
 
         return true;
@@ -89,6 +93,11 @@ public class SecretsLoader(
         if (secretsHandlers.Count == 0)
         {
             _debugOutputHelper.WriteErrorOutput("No secrets handlers configured", this);
+
+            if (showMessages)
+            {
+                AnsiConsole.MarkupLine("[red]No secrets handlers configured[/]");
+            }
             
             return false;
         }
@@ -126,6 +135,11 @@ public class SecretsLoader(
                 if (!secretDict.ContainsKey(expectedVar))
                 {
                     _debugOutputHelper.WriteErrorOutput("Expected environment variable " + expectedVar + " not found in secret " + secret.Key, this);
+
+                    if (showMessages)
+                    {
+                        AnsiConsole.MarkupLine($"[red]Expected environment variable '{Markup.Escape(expectedVar)}' not found in secret '{Markup.Escape(secret.Key)}'.[/]");
+                    }
 
                     return false;
                 }

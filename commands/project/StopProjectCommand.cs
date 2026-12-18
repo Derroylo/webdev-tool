@@ -28,6 +28,7 @@ internal class StopProjectCommand(IDebugOutputHelper _debugOutputHelper, IDocker
         var projectName = _dockerHelper.GetProjectName();
 
         _traefikHelper.RemoveProjectTraefikConfig(projectName, settings.Debug);
+        _traefikHelper.StopGlobalTraefikIfUnused(projectName, settings.Debug);
         File.WriteAllText(applicationDir + ".services_stop", "-f " + _dockerComposeHelper.GetFile() + " -p " + projectName + " stop");
         
         return 0;

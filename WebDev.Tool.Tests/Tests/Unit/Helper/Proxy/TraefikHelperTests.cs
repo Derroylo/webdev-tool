@@ -150,6 +150,58 @@ public class TraefikHelperTests
     }
 
     [Fact]
+    public void StopGlobalTraefikIfUnused_Should_Keep_Running_When_Other_Project_Is_Connected()
+    {
+        using var temp = new TempDirectory();
+        var (helper, _, _, _, _, exec, _) = CreateSut(temp.Path, temp.Path);
+
+        exec.Exec(Arg.Is<string>(s => s.StartsWith("docker ps -q -f status=running"))).Returns("proxy1");
+        exec.Exec(Arg.Is<string>(s => s.Contains("-f network=webdev-proxy")))
+            .Returns(string.Join("\n",
+                "webdev-proxy|",
+                "projA-app|proja",
+                "projB-app|projb"));
+
+        helper.StopGlobalTraefikIfUnused("proja", debug: true).Should().BeTrue();
+
+        exec.DidNotReceive().ExecWithExitCode("docker stop webdev-proxy");
+    }
+
+    [Fact]
+    public void StopGlobalTraefikIfUnused_Should_Stop_When_Only_Proxy_And_Stopping_Project_Are_Connected()
+    {
+        using var temp = new TempDirectory();
+        var (helper, _, _, _, _, exec, _) = CreateSut(temp.Path, temp.Path);
+
+        exec.Exec(Arg.Is<string>(s => s.StartsWith("docker ps -q -f status=running"))).Returns("proxy1");
+        exec.Exec(Arg.Is<string>(s => s.Contains("-f network=webdev-proxy")))
+            .Returns(string.Join("\n",
+                "webdev-proxy|",
+                "projA-app|proja",
+                "projA-mailpit|proja"));
+        exec.ExecWithExitCode("docker stop webdev-proxy").Returns((0, "webdev-proxy"));
+
+        helper.StopGlobalTraefikIfUnused("proja", debug: true).Should().BeTrue();
+
+        exec.Received(1).ExecWithExitCode("docker stop webdev-proxy");
+    }
+
+    [Fact]
+    public void StopGlobalTraefikIfUnused_Should_Be_NoOp_In_DevContainer_Or_When_Not_Running()
+    {
+        using var temp = new TempDirectory();
+
+        var (dcHelper, _, _, _, _, dcExec, _) = CreateSut(temp.Path, temp.Path, inDevContainer: true);
+        dcHelper.StopGlobalTraefikIfUnused("proja").Should().BeTrue();
+        dcExec.DidNotReceive().Exec(Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<int>());
+
+        var (helper, _, _, _, _, exec, _) = CreateSut(temp.Path, temp.Path);
+        exec.Exec(Arg.Is<string>(s => s.StartsWith("docker ps -q -f status=running"))).Returns("");
+        helper.StopGlobalTraefikIfUnused("proja").Should().BeTrue();
+        exec.DidNotReceive().ExecWithExitCode(Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<int>());
+    }
+
+    [Fact]
     public void RemoveProjectTraefikConfig_Should_Delete_Dynamic_Config_File_If_Exists()
     {
         using var temp = new TempDirectory();

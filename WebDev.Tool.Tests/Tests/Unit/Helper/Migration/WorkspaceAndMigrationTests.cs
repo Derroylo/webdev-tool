@@ -116,6 +116,87 @@ public class WorkspaceAndMigrationTests
     }
 
     [Fact]
+    public void WorkspaceHelper_PrepareWorkspaces_Should_Create_Vhost_Files_For_Main_And_Multiple_SubDomains()
+    {
+        using var temp = new TempDirectory();
+        var path = Substitute.For<IPathHelper>();
+        var env = Substitute.For<IEnvironmentHelper>();
+        env.IsRunningInDevContainer().Returns(false);
+        path.GetWorkspacePath(false).Returns(temp.Path);
+
+        var config = new Configuration();
+        config.Config.WorkspaceFolder = "workspaces";
+        config.Config.Proxy.Domain = "dev.localhost";
+        config.Config.Proxy.SubDomain = "myproj";
+        config.Workspaces["main"] = new WorkspaceEntryConfiguration { Name = "Main", DocRoot = "public" };
+        config.Workspaces["api"] = new WorkspaceEntryConfiguration
+        {
+            Name = "API",
+            Folder = "api",
+            DocRoot = "web",
+            Mode = WorkspaceMode.Vhost,
+            SubDomains = ["api", "admin"]
+        };
+        config.Workspaces["nosub"] = new WorkspaceEntryConfiguration
+        {
+            Name = "NoSub",
+            Folder = "nosub",
+            Mode = WorkspaceMode.Vhost,
+            SubDomains = []
+        };
+        var state = new ConfigState { AppConfig = config };
+
+        var helper = new WorkspaceHelper(
+            new WorkspacesConfig(path, env, state),
+            new GeneralConfig(path, env, state),
+            Substitute.For<IDebugOutputHelper>(),
+            Substitute.For<IGitHelper>(),
+            Substitute.For<IApacheHelper>(),
+            path, env);
+
+        helper.PrepareWorkspaces().Should().BeTrue();
+
+        var vhostDir = Path.Combine(temp.Path, ".devcontainer", "vhost");
+        File.Exists(Path.Combine(vhostDir, "main.conf")).Should().BeTrue();
+        File.ReadAllText(Path.Combine(vhostDir, "main.conf")).Should().Contain("ServerName myproj.dev.localhost");
+
+        File.Exists(Path.Combine(vhostDir, "api.conf")).Should().BeTrue();
+        File.ReadAllText(Path.Combine(vhostDir, "api.conf")).Should().Contain("ServerName api.myproj.dev.localhost");
+        File.ReadAllText(Path.Combine(vhostDir, "api.conf")).Should().Contain("DocumentRoot /var/www/html/workspaces/api/web");
+
+        File.Exists(Path.Combine(vhostDir, "admin.conf")).Should().BeTrue();
+        File.ReadAllText(Path.Combine(vhostDir, "admin.conf")).Should().Contain("ServerName admin.myproj.dev.localhost");
+        File.ReadAllText(Path.Combine(vhostDir, "admin.conf")).Should().Contain("DocumentRoot /var/www/html/workspaces/api/web");
+    }
+
+    [Fact]
+    public void WorkspaceHelper_PrepareWorkspaces_Should_Return_False_When_Vhost_Dir_Cannot_Be_Created()
+    {
+        using var temp = new TempDirectory();
+        // Create a file where the vhost directory should be so Directory.CreateDirectory fails
+        temp.WriteFile(".devcontainer/vhost", "blocking-file");
+
+        var path = Substitute.For<IPathHelper>();
+        var env = Substitute.For<IEnvironmentHelper>();
+        env.IsRunningInDevContainer().Returns(false);
+        path.GetWorkspacePath(false).Returns(temp.Path);
+
+        var config = new Configuration();
+        config.Workspaces["main"] = new WorkspaceEntryConfiguration { Name = "Main" };
+        var state = new ConfigState { AppConfig = config };
+
+        var helper = new WorkspaceHelper(
+            new WorkspacesConfig(path, env, state),
+            new GeneralConfig(path, env, state),
+            Substitute.For<IDebugOutputHelper>(),
+            Substitute.For<IGitHelper>(),
+            Substitute.For<IApacheHelper>(),
+            path, env);
+
+        helper.PrepareWorkspaces().Should().BeFalse();
+    }
+
+    [Fact]
     public void RemoveAllowPreReleasesMigration_Should_Support_DryRun_Apply_And_Be_Idempotent()
     {
         using var temp = new TempDirectory();

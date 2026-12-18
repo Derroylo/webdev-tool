@@ -8,8 +8,24 @@ ORIG_DIR=$(pwd)
 
 # This file is the entrypoint for the tool and is required for the self-update
 
-# Get the location of this script
-SCRIPT=$(readlink -f "$0")
+# Get the location of this script (with fallback for older macOS BSD readlink without -f)
+resolve_script_path() {
+    local target="$1"
+    local resolved
+    if resolved=$(readlink -f "$target" 2>/dev/null); then
+        printf '%s\n' "$resolved"
+        return 0
+    fi
+    while [ -L "$target" ]; do
+        local dir
+        dir=$(cd -P "$(dirname "$target")" && pwd)
+        target=$(readlink "$target")
+        [[ "$target" != /* ]] && target="$dir/$target"
+    done
+    printf '%s/%s\n' "$(cd -P "$(dirname "$target")" && pwd)" "$(basename "$target")"
+}
+
+SCRIPT=$(resolve_script_path "$0")
 SCRIPTPATH=$(dirname "$SCRIPT")
 
 # Root directory where webdev (stable) and shared folders (certs, secrets) are located
@@ -40,14 +56,35 @@ fi
 # Helper to run either the DLL via dotnet or the single-file binary
 run_webdev() {
     if [ -f "$WEBDEVDIR/webdev-tool.dll" ]; then
+        if ! command -v dotnet >/dev/null 2>&1; then
+            for candidate in "/usr/local/share/dotnet" "/opt/homebrew/bin" "/usr/local/bin" "$HOME/.dotnet"; do
+                if [ -x "$candidate/dotnet" ]; then
+                    export PATH="$candidate:$PATH"
+                    break
+                fi
+            done
+        fi
+
+        if ! command -v dotnet >/dev/null 2>&1; then
+            echo "Error: 'dotnet' was not found in PATH. Please install .NET or add it to PATH (checked PATH, /usr/local/share/dotnet, /opt/homebrew/bin, /usr/local/bin, \$HOME/.dotnet)." >&2
+            return 127
+        fi
+
         dotnet "$WEBDEVDIR/webdev-tool.dll" "$@"
-    else
+    elif [ -x "$WEBDEVDIR/webdev-tool" ]; then
         "$WEBDEVDIR/webdev-tool" "$@"
+    else
+        echo "Error: webdev binary not found in '$WEBDEVDIR'." >&2
+        return 127
     fi
 }
 
 # run the application and pass all arguments to it
 run_webdev "$@"
+WEBDEV_EXIT_CODE=$?
+if [ "$WEBDEV_EXIT_CODE" -ne 0 ]; then
+    exit "$WEBDEV_EXIT_CODE"
+fi
 
 # Helper to apply a pending update in a given directory
 apply_update() {

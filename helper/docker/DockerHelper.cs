@@ -31,7 +31,7 @@ namespace WebDev.Tool.Helper.Docker
         public List<string> GetRunningDevContainers()
         {
             // One docker call returns all running containers with the labels needed for the lookups below
-            var output = _execCommand.Exec("docker ps -f status=running --format \"{{.ID}}|{{.Label \\\"devcontainer.local_folder\\\"}}|{{.Label \\\"com.docker.compose.project\\\"}}|{{.Label \\\"com.docker.compose.project.working_dir\\\"}}\"");
+            var output = _execCommand.Exec("docker ps -f status=running --format '{{.ID}}|{{.Label \"devcontainer.local_folder\"}}|{{.Label \"com.docker.compose.project\"}}|{{.Label \"com.docker.compose.project.working_dir\"}}'");
 
             var rows = new List<(string Id, bool IsDevContainer, string Project, string WorkingDir)>();
             foreach (var line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))

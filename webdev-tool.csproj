@@ -5,7 +5,7 @@
     <TargetFramework>net9.0</TargetFramework>
     <RollForward>Major</RollForward>
     <Version>0.4.2</Version>
-    <InformationalVersion>-beta8</InformationalVersion>
+    <InformationalVersion>-beta9</InformationalVersion>
     <Authors>Derroylo</Authors>
     <Product>WebDev-Tool</Product>
     <Description>A little tool to help with WebDevelopment using DevContainer</Description>

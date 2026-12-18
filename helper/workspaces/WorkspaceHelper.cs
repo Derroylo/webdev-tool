@@ -208,7 +208,10 @@ public class WorkspaceHelper(
 
                 _debugOutputHelper.WriteInfoOutput("Creating vhost workspace for main workspace", this);
 
-                CreateVhostWorkspace(workspace.Value, true);
+                if (!CreateVhostWorkspace(workspace.Key, workspace.Value, true))
+                {
+                    return false;
+                }
                 
                 continue;
             }
@@ -233,7 +236,10 @@ public class WorkspaceHelper(
             {
                 _debugOutputHelper.WriteInfoOutput("Creating vhost workspace for workspace: " + workspace.Key, this);
                 
-                CreateVhostWorkspace(workspace.Value);
+                if (!CreateVhostWorkspace(workspace.Key, workspace.Value))
+                {
+                    return false;
+                }
             }
 
             if (!string.IsNullOrWhiteSpace(workspace.Value.SymLinkTarget))
@@ -317,9 +323,16 @@ public class WorkspaceHelper(
         }
     }
 
-    private void CreateVhostWorkspace(WorkspaceEntryConfiguration workspace, bool isMainWorkspace = false, bool isWwwSubdomain = false)
+    private bool CreateVhostWorkspace(string workspaceKey, WorkspaceEntryConfiguration workspace, bool isMainWorkspace = false, bool isWwwSubdomain = false)
     {
-        var vHostConfig = """
+        if (!isMainWorkspace && workspace.SubDomains.Count == 0)
+        {
+            _debugOutputHelper.WriteWarningOutput("Workspace '" + workspaceKey + "' has no subDomains configured - skipping vhost creation.", this);
+            AnsiConsole.MarkupLine($"[yellow]Warning:[/] Workspace '[bold]{Markup.Escape(workspaceKey)}[/]' is in Vhost mode but has no 'subDomains' configured - skipping vhost file creation.");
+            return true;
+        }
+
+        var vHostTemplate = """
             <VirtualHost *:8080>
               ServerName #WSSUDOMAIN##SUBDOMAIN#.#DOMAIN#
 
@@ -336,11 +349,15 @@ public class WorkspaceHelper(
             </VirtualHost>
             """;
         
-        vHostConfig = vHostConfig.Replace("#SUBDOMAIN#", _generalConfig.Proxy.SubDomain);
-        vHostConfig = vHostConfig.Replace("#DOMAIN#", _generalConfig.Proxy.Domain);
+        vHostTemplate = vHostTemplate.Replace("#SUBDOMAIN#", _generalConfig.Proxy.SubDomain);
+        vHostTemplate = vHostTemplate.Replace("#DOMAIN#", _generalConfig.Proxy.Domain);
+
+        var workspacePath = _pathHelper.GetWorkspacePath(_environmentHelper.IsRunningInDevContainer());
+        var vhostDir = Path.Combine(workspacePath, ".devcontainer", "vhost");
 
         foreach (var subDomain in workspace.SubDomains)
         {
+            var vHostConfig = vHostTemplate;
             var configFileName = subDomain + ".conf";
 
             if (!isMainWorkspace)
@@ -364,19 +381,30 @@ public class WorkspaceHelper(
                 vHostConfig = vHostConfig.Replace("#DOCROOT#", Path.Combine("/var/www/html/", workspace.DocRoot));
             }
 
-            var workspacePath = _pathHelper.GetWorkspacePath(_environmentHelper.IsRunningInDevContainer());
+            var vhostFilePath = Path.Combine(vhostDir, configFileName);
 
-            if (!Directory.Exists(Path.Combine(workspacePath, ".devcontainer", "vhost")))
+            try
             {
-                _debugOutputHelper.WriteInfoOutput("Creating vhost directory: " + Path.Combine(workspacePath, ".devcontainer", "vhost"), this);
+                if (!Directory.Exists(vhostDir))
+                {
+                    _debugOutputHelper.WriteInfoOutput("Creating vhost directory: " + vhostDir, this);
+                    
+                    Directory.CreateDirectory(vhostDir);
+                }
                 
-                Directory.CreateDirectory(Path.Combine(workspacePath, ".devcontainer", "vhost"));
+                _debugOutputHelper.WriteInfoOutput("Writing vhost config file: " + vhostFilePath + ": " + vHostConfig, this);
+                
+                File.WriteAllText(vhostFilePath, vHostConfig);
             }
-            
-            _debugOutputHelper.WriteInfoOutput("Writing vhost config file: " + Path.Combine(workspacePath, ".devcontainer", "vhost") + "/" + configFileName + ": " + vHostConfig, this);
-            
-            File.WriteAllText(Path.Combine(workspacePath, ".devcontainer", "vhost") + "/" + configFileName, vHostConfig);
+            catch (Exception ex)
+            {
+                _debugOutputHelper.WriteErrorOutput("Failed to write vhost config file " + vhostFilePath + ": " + ex.Message, this);
+                AnsiConsole.MarkupLine($"[red]Failed to write vhost config file '{Markup.Escape(vhostFilePath)}': {Markup.Escape(ex.Message)}[/]");
+                return false;
+            }
         }
+
+        return true;
     }
 
     public void EnableVhostConfigurations()
@@ -388,12 +416,24 @@ public class WorkspaceHelper(
         if (!Directory.Exists(vhostDir))
         {
             _debugOutputHelper.WriteErrorOutput("Vhost directory does not exist: " + vhostDir, this);
+            AnsiConsole.MarkupLine($"[yellow]Warning:[/] Vhost directory does not exist: [grey]{Markup.Escape(vhostDir)}[/]");
+            AnsiConsole.MarkupLine("[grey]Make sure 'webdev workspaces-on-init' ran successfully on the host (run 'webdev workspaces-on-init --debug' on the host to diagnose).[/]");
 
             return;
         }
         
+        var vhostFiles = Directory.GetFiles(vhostDir, "*.conf");
+        if (vhostFiles.Length == 0)
+        {
+            _debugOutputHelper.WriteWarningOutput("No vhost configuration files found in: " + vhostDir, this);
+            AnsiConsole.MarkupLine($"[yellow]Warning:[/] No vhost configuration files (*.conf) found in [grey]{Markup.Escape(vhostDir)}[/].");
+            AnsiConsole.MarkupLine("[grey]Run 'webdev workspaces-on-init --debug' on the host to see why no vhost files were generated.[/]");
+
+            return;
+        }
+
         var apacheVhostDir = "/etc/apache2/sites-available/";
-        foreach (var file in Directory.GetFiles(vhostDir, "*.conf"))
+        foreach (var file in vhostFiles)
         {
             var fileName = Path.GetFileName(file);
             var symlinkPath = Path.Combine(apacheVhostDir, fileName);

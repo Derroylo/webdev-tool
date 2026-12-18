@@ -27,28 +27,28 @@ internal class OnInitWorkspacesCommand(
         
         if (!_workspaceHelper.ValidateWorkspaces())
         {
-            return 1;
+            return FailStep("workspace validation", settings.Debug);
         }
 
         if (!_dockerHelper.ValidateComposeProjectConfig())
         {
-            return 1;
+            return FailStep("Docker Compose project config validation", settings.Debug);
         }
        
         if (!_traefikHelper.CreateTraefikConfig(settings.Debug))
         {
-            return 1;
+            return FailStep("Traefik configuration", settings.Debug);
         }
         
         // Load secrets
         if (!_secretsLoader.LoadEnvVarSecrets())
         {
-            return 1;
+            return FailStep("loading environment variable secrets", settings.Debug);
         }
 
         if (!_secretsLoader.LoadFileSecrets())
         {
-            return 1;
+            return FailStep("loading file secrets", settings.Debug);
         }
 
         // Stop other devcontainers and global Traefik only for legacy projects with their own per-project Traefik (ports 80/443)
@@ -56,7 +56,7 @@ internal class OnInitWorkspacesCommand(
         {
             if (!_traefikHelper.StopGlobalTraefik(settings.Debug))
             {
-                return 1;
+                return FailStep("stopping global Traefik", settings.Debug);
             }
 
             var runningContainers = _dockerHelper.GetRunningDevContainers();
@@ -69,6 +69,22 @@ internal class OnInitWorkspacesCommand(
             }
         }
         
-        return !_workspaceHelper.PrepareWorkspaces() ? 1 : 0;
+        if (!_workspaceHelper.PrepareWorkspaces())
+        {
+            return FailStep("preparing workspaces and vhost files", settings.Debug);
+        }
+
+        return 0;
+    }
+
+    private static int FailStep(string stepName, bool debug)
+    {
+        AnsiConsole.MarkupLine($"[red]Workspace initialization failed during '{Markup.Escape(stepName)}'.[/]");
+        if (!debug)
+        {
+            AnsiConsole.MarkupLine("[orange3]Run 'webdev workspaces-on-init --debug' for more details.[/]");
+        }
+
+        return 1;
     }
 }

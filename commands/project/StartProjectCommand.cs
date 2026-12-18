@@ -73,13 +73,7 @@ public class StartProjectCommand(
 
         if (_migrationHelper.HasPendingMigrations())
         {
-            AnsiConsole.MarkupLine("[yellow]Notice:[/] This project uses an older webdev configuration structure.");
-            AnsiConsole.MarkupLine("[red]Warning: After migrating, this project will only be compatible with webdev-tool version 0.4.2 and above.[/]");
-            var migrateConfirm = AnsiConsole.Confirm("Do you want to migrate the project and all workspaces to the new structure now?");
-            if (migrateConfirm)
-            {
-                _migrationHelper.RunMigrations(dryRun: false, debug: settings.Debug);
-            }
+            AnsiConsole.MarkupLine("[yellow]Deprecation Warning:[/] This project uses a deprecated webdev configuration structure. Starting with version 1.0, the new structure will be mandatory. Run '[green]webdev migrate[/]' to migrate your project and workspaces.");
         }
 
         if (!_dockerHelper.ValidateComposeProjectConfig())
@@ -89,13 +83,38 @@ public class StartProjectCommand(
         
         _debugOutputHelper.WriteInfoOutput("Checking for running devcontainers", this);
         
+        var usesGlobalTraefik = _traefikHelper.UsesGlobalTraefik();
+
         // Check for running devcontainers
         var runningContainers = _dockerHelper.GetRunningDevContainers();
         if (runningContainers.Count > 0)
         {
             _debugOutputHelper.WriteWarningOutput("Found running devcontainers: " + string.Join(", ", runningContainers), this);
 
-            if (settings.Parallel)
+            if (!usesGlobalTraefik)
+            {
+                AnsiConsole.MarkupLine("[yellow]Warning:[/] Found running devcontainers:");
+                foreach (var container in runningContainers)
+                {
+                    AnsiConsole.MarkupLine($"  - {container}");
+                }
+
+                var stopConfirm = AnsiConsole.Confirm("Do you want to stop these containers before continuing?");
+                if (stopConfirm)
+                {
+                    foreach (var container in runningContainers)
+                    {
+                        _dockerHelper.StopContainer(container);
+                    }
+                    AnsiConsole.MarkupLine("[green]Successfully stopped running devcontainers.[/]");
+                }
+                else
+                {
+                    AnsiConsole.MarkupLine("[red]Cannot start new devcontainer while others are running.[/]");
+                    return 1;
+                }
+            }
+            else if (settings.Parallel)
             {
                 AnsiConsole.MarkupLine("[blue]Starting project in parallel alongside running devcontainers.[/]");
             }
@@ -132,7 +151,7 @@ public class StartProjectCommand(
             }
         }
 
-        if (!_traefikHelper.UsesGlobalTraefik())
+        if (!usesGlobalTraefik)
         {
             if (!_traefikHelper.StopGlobalTraefik(settings.Debug))
             {
