@@ -120,7 +120,10 @@ if [ -f "$WEBDEVDIR/.devcontainer_up" ]; then
 fi
 
 if [ -f "$WEBDEVDIR/.workspaces_start" ]; then
-    mapfile -t WORKSPACE_START_LINES < "$WEBDEVDIR/.workspaces_start"
+    WORKSPACE_START_LINES=()
+    while IFS= read -r line || [ -n "$line" ]; do
+        WORKSPACE_START_LINES+=("$line")
+    done < "$WEBDEVDIR/.workspaces_start"
     rm -f "$WEBDEVDIR/.workspaces_start"
 
     for line in "${WORKSPACE_START_LINES[@]}"; do
@@ -150,7 +153,10 @@ fi
 
 if [ -f "$WEBDEVDIR/.workspaces_tasks" ] && [[ ! "$@" == *"--not-main"* ]]; then   
     WORKSPACE_DIR=$(pwd)
-    mapfile -t WORKSPACE_TASK_LINES < "$WEBDEVDIR/.workspaces_tasks"
+    WORKSPACE_TASK_LINES=()
+    while IFS= read -r line || [ -n "$line" ]; do
+        WORKSPACE_TASK_LINES+=("$line")
+    done < "$WEBDEVDIR/.workspaces_tasks"
     rm -f "$WEBDEVDIR/.workspaces_tasks"
     
     for line in "${WORKSPACE_TASK_LINES[@]}"; do
