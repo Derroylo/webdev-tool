@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Spectre.Console;
 using Spectre.Console.Cli;
-using LibGit2Sharp;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -11,7 +10,6 @@ using System.Text.RegularExpressions;
 using Octokit;
 using WebDev.Tool.Helper.DevContainer;
 using WebDev.Tool.Helper.git;
-using Repository = LibGit2Sharp.Repository;
 using WebDev.Tool.Helper.Internal;
 
 namespace WebDev.Tool.Commands.Project;
@@ -157,10 +155,11 @@ internal class InitProjectCommand(IDebugOutputHelper _debugOutputHelper, IDevCon
         {
             if (!Directory.Exists(localRepoPath))
             {
-                AnsiConsole.Status().Start("Cloning templates repository...", ctx =>
+                AnsiConsole.MarkupLine("Cloning templates repository...");
+                if (!_gitHelper.CloneRepository(repoUrl, localRepoPath))
                 {
-                    Repository.Clone(repoUrl, localRepoPath);
-                });
+                    return string.Empty;
+                }
                 AnsiConsole.MarkupLine("[green]Templates repository cloned.[/]");
             }
 

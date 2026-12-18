@@ -8,7 +8,6 @@ using Octokit;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.IO.Compression;
 using Semver;
 using WebDev.Tool.Helper.Internal.Config.Sections;
@@ -55,39 +54,11 @@ namespace WebDev.Tool.Helper.Internal
         }
         
         /// <summary>
-        /// Returns the runtime identifier of the running system (e.g. linux-x64, osx-arm64) or null if unsupported.
+        /// Selects the portable release archive ("webdev-tool.zip").
         /// </summary>
-        private static string GetCurrentRuntimeIdentifier()
+        internal static ReleaseAsset FindReleaseAsset(IReadOnlyList<ReleaseAsset> assets)
         {
-            string os = OperatingSystem.IsLinux() ? "linux"
-                : OperatingSystem.IsMacOS() ? "osx"
-                : null;
-
-            string arch = RuntimeInformation.ProcessArchitecture switch
-            {
-                Architecture.X64 => "x64",
-                Architecture.Arm64 => "arm64",
-                _ => null
-            };
-
-            return os == null || arch == null ? null : $"{os}-{arch}";
-        }
-
-        /// <summary>
-        /// Selects the release asset matching the current platform.
-        /// Every platform uses the name "webdev-tool-{rid}.zip".
-        /// </summary>
-        private static ReleaseAsset FindAssetForCurrentPlatform(IReadOnlyList<ReleaseAsset> assets)
-        {
-            var rid = GetCurrentRuntimeIdentifier();
-
-            if (rid == null) {
-                return null;
-            }
-
-            var expectedName = $"webdev-tool-{rid}.zip";
-
-            return assets.FirstOrDefault(a => string.Equals(a.Name, expectedName, StringComparison.OrdinalIgnoreCase));
+            return assets.FirstOrDefault(a => string.Equals(a.Name, "webdev-tool.zip", StringComparison.OrdinalIgnoreCase));
         }
 
         private async Task UpdateCacheFile(bool useBeta)
@@ -118,9 +89,9 @@ namespace WebDev.Tool.Helper.Internal
                 return;
             }
 
-            var zipAsset = FindAssetForCurrentPlatform(lastRelease.Assets);
+            var zipAsset = FindReleaseAsset(lastRelease.Assets);
 
-            // No build for this platform in the latest release, so do not offer an update
+            // No portable archive in the latest release, so do not offer an update
             if (zipAsset == null) {
                 return;
             }

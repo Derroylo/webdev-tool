@@ -19,30 +19,14 @@ jobs:
           dotnet-version: 9.0.100
       - name: Install dependencies
         run: dotnet restore webdev-tool.csproj
-      - name: Build (linux-x64)
-        run: dotnet publish webdev-tool.csproj --runtime linux-x64 --configuration Release --no-restore --self-contained false /p:PublishSingleFile=true /p:PublishTrimmed=true
-      - name: Zip the Build (linux-x64)
-        run: cd ./bin/Release/net9.0/linux-x64/ && zip -r ../../../../webdev-tool-linux-x64.zip ./* && cd -
-      - name: Build (linux-arm64)
-        run: dotnet publish webdev-tool.csproj --runtime linux-arm64 --configuration Release --no-restore --self-contained false /p:PublishSingleFile=true /p:PublishTrimmed=true
-      - name: Zip the Build (linux-arm64)
-        run: cd ./bin/Release/net9.0/linux-arm64/ && zip -r ../../../../webdev-tool-linux-arm64.zip ./* && cd -
-      - name: Build (osx-arm64)
-        run: dotnet publish webdev-tool.csproj --runtime osx-arm64 --configuration Release --no-restore --self-contained false /p:PublishSingleFile=true /p:PublishTrimmed=true
-      - name: Zip the Build (osx-arm64)
-        run: cd ./bin/Release/net9.0/osx-arm64/ && zip -r ../../../../webdev-tool-osx-arm64.zip ./* && cd -
-      - name: Build (osx-x64)
-        run: dotnet publish webdev-tool.csproj --runtime osx-x64 --configuration Release --no-restore --self-contained false /p:PublishSingleFile=true /p:PublishTrimmed=true
-      - name: Zip the Build (osx-x64)
-        run: cd ./bin/Release/net9.0/osx-x64/ && zip -r ../../../../webdev-tool-osx-x64.zip ./* && cd -
+      - name: Build
+        run: dotnet publish webdev-tool.csproj --configuration Release --no-restore /p:UseAppHost=false
+      - name: Zip the Build
+        run: cd ./bin/Release/net9.0/publish/ && zip -r ../../../../webdev-tool.zip ./* && cd -
       - uses: actions/upload-artifact@v4
         with:
           name: zipped-tool
-          path: |
-            webdev-tool-linux-x64.zip
-            webdev-tool-linux-arm64.zip
-            webdev-tool-osx-arm64.zip
-            webdev-tool-osx-x64.zip
+          path: webdev-tool.zip
 
   publish:
     runs-on: ubuntu-latest
@@ -62,5 +46,5 @@ jobs:
           skipIfReleaseExists: true
           generateReleaseNotes: true
           prerelease: true
-          artifacts: webdev-tool-linux-x64.zip,webdev-tool-linux-arm64.zip,webdev-tool-osx-arm64.zip,webdev-tool-osx-x64.zip
+          artifacts: webdev-tool.zip
           artifactContentType: application/zip
